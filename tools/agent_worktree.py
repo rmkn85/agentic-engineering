@@ -110,8 +110,12 @@ class VcsBackend(Protocol):
     def remove_workspace(self, root: Path, workspace: Path, stop_daemons: bool = True) -> tuple[bool, str]: ...
     def delete_merged_branch(self, root: Path, branch: str) -> tuple[bool, str]: ...
     def prune(self, root: Path) -> None: ...
-    def tune_repo(self, root: Path, settings: tuple[tuple[str, str], ...], dry_run: bool = False) -> dict: ...
-    def repo_tune_status(self, root: Path, settings: tuple[tuple[str, str], ...]) -> dict: ...
+    def tune_repo(
+        self, root: Path, settings: tuple[tuple[str, str], ...], dry_run: bool = False, enable_fsmonitor: bool = True
+    ) -> dict: ...
+    def repo_tune_status(
+        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool = True
+    ) -> dict: ...
 
 
 class GitBackend:
@@ -129,9 +133,12 @@ class GitBackend:
         env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
         if read_only:
             env["GIT_OPTIONAL_LOCKS"] = "0"
+        cmd_args = list(args)
+        if cmd_args and cmd_args[0] != "fsmonitor--daemon" and not any("core.fsmonitor=" in a for a in cmd_args):
+            cmd_args = ["-c", "core.fsmonitor=false", *cmd_args]
         try:
             proc = subprocess.run(
-                ["git", "-C", str(cwd), *args],
+                ["git", "-C", str(cwd), *cmd_args],
                 capture_output=True,
                 text=text,
                 env=env,
@@ -382,7 +389,10 @@ class GitBackend:
     def prune(self, root: Path) -> None:
         self._run(root, "worktree", "prune")
 
-    def repo_tune_status(self, root: Path, settings: tuple[tuple[str, str], ...]) -> dict:
+    def repo_tune_status(
+        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool = True
+    ) -> dict:
+        expected_fsm = "true" if enable_fsmonitor else "false"
         current: dict[str, str | None] = {}
         missing: list[str] = []
         for key, expected in settings:
@@ -396,11 +406,18 @@ class GitBackend:
         current["worktree.core.fsmonitor"] = wt_fsm
         if local_fsm is not None:
             missing.append("unset:local.core.fsmonitor")
-        if (wt_fsm or "").lower() != "true":
+        if (wt_fsm or "").lower() != expected_fsm:
             missing.append("worktree.core.fsmonitor")
         return {"tuned": len(missing) == 0, "missing": missing, "current": current}
 
-    def tune_repo(self, root: Path, settings: tuple[tuple[str, str], ...], dry_run: bool = False) -> dict:
+    def tune_repo(
+        self,
+        root: Path,
+        settings: tuple[tuple[str, str], ...],
+        dry_run: bool = False,
+        enable_fsmonitor: bool = True,
+    ) -> dict:
+        expected_fsm = "true" if enable_fsmonitor else "false"
         changed: list[str] = []
         unchanged: list[str] = []
         for key, expected in settings:
@@ -419,12 +436,14 @@ class GitBackend:
             changed.append("unset:local.core.fsmonitor")
 
         wt_fsm = self._config_get(root, "core.fsmonitor", "--worktree")
-        if (wt_fsm or "").lower() == "true":
+        if (wt_fsm or "").lower() == expected_fsm:
             unchanged.append("worktree.core.fsmonitor")
         else:
             if not dry_run:
                 self._ensure_worktree_config(root)
-                self._run(root, "config", "--worktree", "core.fsmonitor", "true")
+                self._run(root, "config", "--worktree", "core.fsmonitor", expected_fsm)
+                if not enable_fsmonitor:
+                    self.stop_daemons(root)
             changed.append("worktree.core.fsmonitor")
         return {"tuned": True, "dryRun": dry_run, "changed": changed, "unchanged": unchanged}
 
@@ -701,6 +720,15 @@ def validate_destination_path(dest: Path, workspaces: list[WorkspaceInfo]) -> No
             )
 
 
+def _resolve_fsmonitor(args: argparse.Namespace) -> bool:
+    if getattr(args, "no_fsmonitor", False):
+        return False
+    env_val = os.environ.get("AGENT_WORKTREE_FSMONITOR", "").strip().lower()
+    if env_val in {"0", "false", "no", "off"}:
+        return False
+    return True
+
+
 def cmd_open(args: argparse.Namespace, backend: VcsBackend) -> dict:
     started = time.monotonic()
     repo = backend.repo_root(Path(args.repo))
@@ -736,8 +764,9 @@ def cmd_open(args: argparse.Namespace, backend: VcsBackend) -> dict:
             bad = [e.path for e in dirty.entries if not path_in_profile(e.path, profile)]
             if bad:
                 raise WorktreeError("dirty_outside_profile", "Dirty files outside profile", paths=bad)
+        fsm_val = "true" if _resolve_fsmonitor(args) else "false"
         backend.apply_sparse_profile(dest, profile_name, profile)
-        backend.configure_workspace(primary, dest, {"core.fsmonitor": "true", "core.untrackedCache": "true"})
+        backend.configure_workspace(primary, dest, {"core.fsmonitor": fsm_val, "core.untrackedCache": "true"})
         file_count, logical_bytes = workspace_disk_stats(dest)
         return {
             "schemaVersion": SCHEMA_VERSION,
@@ -790,9 +819,10 @@ def cmd_open(args: argparse.Namespace, backend: VcsBackend) -> dict:
         )
 
     base_ref = args.base or backend.default_base(primary) or "HEAD"
+    fsm_val = "true" if _resolve_fsmonitor(args) else "false"
     backend.create_workspace_no_checkout(primary, dest, args.branch, base_ref, args.detach)
     try:
-        backend.configure_workspace(primary, dest, {"core.fsmonitor": "true", "core.untrackedCache": "true"})
+        backend.configure_workspace(primary, dest, {"core.fsmonitor": fsm_val, "core.untrackedCache": "true"})
         backend.apply_sparse_profile(dest, profile_name, profile)
         backend.checkout_head(dest)
     except Exception:
@@ -871,7 +901,8 @@ def cmd_shrink(args: argparse.Namespace, backend: VcsBackend) -> dict:
             "safe": True,
         }
 
-    backend.configure_workspace(primary, ws, {"core.fsmonitor": "true", "core.untrackedCache": "true"})
+    fsm_val = "true" if _resolve_fsmonitor(args) else "false"
+    backend.configure_workspace(primary, ws, {"core.fsmonitor": fsm_val, "core.untrackedCache": "true"})
     backend.apply_sparse_profile(ws, profile_name, profile)
     after_files, after_bytes = workspace_disk_stats(ws)
     return {
@@ -1100,14 +1131,20 @@ def _discover_repos(repo_args: list[str], workspace: str | None) -> list[Path]:
     return deduped
 
 
-def _audit_one(repo_path: Path, backend: VcsBackend, base_override: str | None, max_hours: float) -> dict:
+def _audit_one(
+    repo_path: Path,
+    backend: VcsBackend,
+    base_override: str | None,
+    max_hours: float,
+    enable_fsmonitor: bool = True,
+) -> dict:
     root = backend.repo_root(repo_path)
     primary = backend.primary_root(root)
     base_ref = base_override or backend.default_base(primary)
     profiles_doc = load_profiles(primary)
     workspaces = backend.list_workspaces(primary)
     nested = find_nested_worktrees(workspaces)
-    tune_state = backend.repo_tune_status(primary, TUNE_SETTINGS)
+    tune_state = backend.repo_tune_status(primary, TUNE_SETTINGS, enable_fsmonitor=enable_fsmonitor)
 
     wt_reports: list[dict] = []
     sparse_count = 0
@@ -1178,6 +1215,7 @@ def cmd_audit(args: argparse.Namespace, backend: VcsBackend) -> dict:
     seen_primary: set[Path] = set()
     reports: list[dict] = []
     skipped: list[dict] = []
+    enable_fsmonitor = _resolve_fsmonitor(args)
     for rp in repos:
         try:
             root = backend.repo_root(rp)
@@ -1185,7 +1223,7 @@ def cmd_audit(args: argparse.Namespace, backend: VcsBackend) -> dict:
             if primary in seen_primary:
                 continue
             seen_primary.add(primary)
-            reports.append(_audit_one(primary, backend, args.base, args.max_worktree_hours))
+            reports.append(_audit_one(primary, backend, args.base, args.max_worktree_hours, enable_fsmonitor=enable_fsmonitor))
         except WorktreeError as exc:
             skipped.append({"path": str(rp), "reason": exc.code, "message": exc.message})
     return {
@@ -1201,13 +1239,14 @@ def cmd_tune(args: argparse.Namespace, backend: VcsBackend) -> dict:
     repos = _discover_repos(args.repo, args.workspace)
     seen_primary: set[Path] = set()
     results: list[dict] = []
+    enable_fsmonitor = _resolve_fsmonitor(args)
     for rp in repos:
         root = backend.repo_root(rp)
         primary = backend.primary_root(root)
         if primary in seen_primary:
             continue
         seen_primary.add(primary)
-        res = backend.tune_repo(primary, TUNE_SETTINGS, dry_run=args.dry_run)
+        res = backend.tune_repo(primary, TUNE_SETTINGS, dry_run=args.dry_run, enable_fsmonitor=enable_fsmonitor)
         results.append({"repository": primary.name, "path": str(primary), **res})
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -1256,12 +1295,14 @@ def build_parser() -> argparse.ArgumentParser:
     p_open.add_argument("--reuse", action="store_true", help="Reuse an existing clean matching worktree")
     p_open.add_argument("--force-cap-reason", help="Documented reason when bypassing extra-worktree cap")
     p_open.add_argument("--max-worktrees", type=int, default=DEFAULT_MAX_WORKTREES)
+    p_open.add_argument("--no-fsmonitor", action="store_true", help="Disable worktree core.fsmonitor (sandbox-safe)")
     p_open.add_argument("--json", action="store_true")
 
     p_shrink = sub.add_parser("shrink", help="Safely narrow an existing full or broad worktree in place")
     p_shrink.add_argument("--path", default=".", help="Worktree path")
     p_shrink.add_argument("--profile", default="default", help="Target profile name")
     p_shrink.add_argument("--allow-primary", action="store_true", help="Allow shrinking primary checkout")
+    p_shrink.add_argument("--no-fsmonitor", action="store_true", help="Disable worktree core.fsmonitor (sandbox-safe)")
     p_shrink.add_argument("--dry-run", action="store_true")
     p_shrink.add_argument("--json", action="store_true")
 
@@ -1293,6 +1334,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_tune = sub.add_parser("tune", help="Apply low-write local Git settings (incremental maintenance, sparse index)")
     p_tune.add_argument("--repo", action="append", default=[], help="Repository path (repeatable)")
     p_tune.add_argument("--workspace", help="Directory containing multiple repositories")
+    p_tune.add_argument("--no-fsmonitor", action="store_true", help="Disable worktree core.fsmonitor (sandbox-safe)")
     p_tune.add_argument("--dry-run", action="store_true")
     p_tune.add_argument("--json", action="store_true")
 

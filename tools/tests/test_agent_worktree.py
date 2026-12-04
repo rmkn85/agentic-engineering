@@ -226,6 +226,22 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertTrue(a_repo["tuned"])
         self.assertEqual(a_repo["missingTuneKeys"], [])
 
+    def test_no_fsmonitor_sets_false_while_keeping_untracked_cache(self):
+        tuned = self.run_cli("tune", "--repo", str(self.repo), "--no-fsmonitor", "--json")
+        self.assertEqual(tuned.returncode, 0, tuned.stderr + tuned.stdout)
+        t_repo = json.loads(tuned.stdout)["repositories"][0]
+        self.assertTrue(t_repo["tuned"])
+        self.assertEqual(self.git("config", "--worktree", "--get", "core.fsmonitor").strip(), "false")
+        self.assertEqual(self.git("config", "--local", "--get", "core.untrackedCache").strip(), "true")
+
+        opened = self.run_cli(
+            "open", "--repo", str(self.repo), "--branch", "feat/no-fsm", "--no-fsmonitor", "--json"
+        )
+        self.assertEqual(opened.returncode, 0, opened.stderr + opened.stdout)
+        wt = Path(json.loads(opened.stdout)["path"])
+        self.assertEqual(self.git("config", "--worktree", "--get", "core.fsmonitor", cwd=wt).strip(), "false")
+        self.assertEqual(self.git("config", "--worktree", "--get", "core.untrackedCache", cwd=wt).strip(), "true")
+
 
 if __name__ == "__main__":
     unittest.main()
