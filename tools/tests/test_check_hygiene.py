@@ -120,6 +120,66 @@ class HygieneTests(unittest.TestCase):
         self.commit("src/status/20200101_migration.sql", "x")
         self.assertIn("clean", self.run_tool("--strict").stdout)
 
+    def test_nested_worktree_is_reported(self):
+        nested = self.root / ".worktrees" / "inside"
+        self.git("worktree", "add", "-q", str(nested), "-b", "nested-lane")
+        result = self.run_tool("--strict")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("nested worktree", result.stdout)
+
+    def test_profiled_repo_flags_full_checkout_worktree_until_sparse_or_opted_full(self):
+        self.commit(
+            ".worktree-profiles.json",
+            '{"schemaVersion": 1, "admittedBinaryRoots": ["assets/*/runtime"], '
+            '"profiles": {"default": {"mode": "cone", "include": ["src"]}, "full": {"mode": "full"}}}\n',
+        )
+        wt = Path(self.temp.name) / "full-wt"
+        self.git("worktree", "add", "-q", str(wt), "-b", "lane-full")
+        flagged = self.run_tool("--strict")
+        self.assertEqual(flagged.returncode, 1)
+        self.assertIn("full-checkout worktree", flagged.stdout)
+
+        # Marking explicit full opt-in clears the advisory cleanly.
+        self.git("config", "extensions.worktreeConfig", "true")
+        subprocess.run(["git", "-C", str(wt), "config", "--worktree", "worktree.profile", "full"], check=True)
+        opted_full = self.run_tool("--strict")
+        self.assertEqual(opted_full.returncode, 0, opted_full.stdout)
+
+        # Switching to sparse checkout also clears it.
+        subprocess.run(["git", "-C", str(wt), "config", "--worktree", "--unset", "worktree.profile"], check=True)
+        subprocess.run(["git", "-C", str(wt), "sparse-checkout", "init", "--cone"], check=True)
+        sparse_ok = self.run_tool("--strict")
+        self.assertEqual(sparse_ok.returncode, 0, sparse_ok.stdout)
+
+    def test_check_blobs_enforces_raw_video_and_admitted_roots(self):
+        self.commit(
+            ".worktree-profiles.json",
+            '{"schemaVersion": 1, "admittedBinaryRoots": ["modules/*/production"], '
+            '"profiles": {"default": {"mode": "cone", "include": ["src"]}}}\n',
+        )
+        self.git("checkout", "-q", "-b", "media-branch")
+        # Admitted asset root > threshold is allowed.
+        ok_bin = self.root / "modules/alpha/production/sprite.png"
+        ok_bin.parent.mkdir(parents=True, exist_ok=True)
+        ok_bin.write_bytes(b"x" * 2048)
+        self.git("add", "-f", "modules/alpha/production/sprite.png")
+        self.git("commit", "-qm", "admitted asset")
+        ok_res = self.run_tool("--strict", "--check-blobs", "--since", "main", "--max-blob-bytes", "1024")
+        self.assertEqual(ok_res.returncode, 0, ok_res.stdout)
+
+        # Oversized image outside admitted roots fails; raw .avi fails unconditionally.
+        bad_bin = self.root / "design/evidence/shot.png"
+        bad_bin.parent.mkdir(parents=True, exist_ok=True)
+        bad_bin.write_bytes(b"y" * 2048)
+        raw_vid = self.root / "modules/alpha/production/capture.avi"
+        raw_vid.write_bytes(b"z" * 16)
+        self.git("add", "-f", "design/evidence/shot.png", "modules/alpha/production/capture.avi")
+        self.git("commit", "-qm", "bad media")
+        bad_res = self.run_tool("--strict", "--check-blobs", "--since", "main", "--max-blob-bytes", "1024")
+        self.assertEqual(bad_res.returncode, 1)
+        self.assertIn("oversized binary blob", bad_res.stdout)
+        self.assertIn("raw video blob tracked", bad_res.stdout)
+
 
 class HygieneWithoutMainTests(unittest.TestCase):
     def test_master_trunk_and_missing_base_do_not_crash(self):

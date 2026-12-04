@@ -14,6 +14,7 @@ of architectural decisions. Copy it beside this entry or update this link to
 the reviewed local snapshot. Keep product authority and native commands local.
 
 - Audit: `python3 AE/tools/work_audit.py --root .`.
+- Worktrees: `python3 AE/tools/agent_worktree.py open/close/tune` (sibling sparse worktrees; never nest inside checkout).
 - Goal: `.agent/goal.json` (`python3 AE/tools/finish_check.py --help`).
 - Prove: [the cheapest check that proves the goal: command].
 - Finish: `python3 AE/tools/finish_check.py --root .`; a real blocker needs its

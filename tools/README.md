@@ -89,6 +89,21 @@ normal check from cold and stale clones of committed HEAD. To retain native tria
 logs, use `python3 tools/check-outcome-controls.py --evidence-dir NEW_DIRECTORY`.
 These fixtures do not establish host installation or productivity improvements.
 
+## `agent_worktree.py`
+
+Manage lean sibling worktrees and low-write local repository tuning behind a clean VCS backend interface (`Git` implemented):
+
+```sh
+python3 tools/agent_worktree.py tune --repo . --json
+python3 tools/agent_worktree.py open --repo . --branch feat/topic --json
+python3 tools/agent_worktree.py shrink --path ../repo-wt --profile default --json
+python3 tools/agent_worktree.py close --path ../repo-wt --delete-branch --json
+python3 tools/agent_worktree.py prune-merged --repo . --include-detached --json
+python3 tools/agent_worktree.py audit --workspace .. --json
+```
+
+Repositories with heavy historical assets declare `.worktree-profiles.json` (`schemaVersion: 1`) listing cone/no-cone directory `profiles` and optional `admittedBinaryRoots` checked by `check_hygiene.py --check-blobs`. Worktrees live outside any checkout under sibling `.worktrees/<repo>/`, materialize via `--no-checkout` + sparse-checkout + sparse-index, refuse `shrink` or `close` when uncommitted or unmerged work exists, and preview deletions safely by default (`--apply` required for `prune-merged`).
+
 ## `quiet-run`
 
 Capture full command output locally while exposing only a compact result and links to progressively deeper evidence.
