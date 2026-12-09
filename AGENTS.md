@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Block unpinned tools, invented packages, and weakened locks or script controls. Load `.agents/skills/supply-chain-guard/SKILL.md` before dependency, external source, CI, Docker, or MCP work.
+
 This public repository teaches coding agents to reach the **requested outcome** with less model usage, wall time, repeated work, retries and human effort. Your own work here follows the same method.
 
 Read the [operating corpus](docs/agent-corpus/README.md), including [default writing](docs/agent-corpus/README.md#default-writing). Load deeper guides only for the current decision. Open `references/` only for methodology audits.

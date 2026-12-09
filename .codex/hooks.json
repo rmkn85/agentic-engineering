@@ -21,6 +21,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^Bash$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "root=$(git rev-parse --show-toplevel) && exec \"$root/scripts/agent-cmd-guard.sh\" --hook; printf '%s\\n' 'Supply-chain guard unavailable.' >&2; exit 2",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
