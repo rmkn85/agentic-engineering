@@ -1,0 +1,43 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "2b7120a2ea59fe7b58a3de33835d461d2fb765a3615bef0917eba8ba15b92164",
+    "failure_sha256": "88b3d43cb6c1900ca2831f06a197b2ac9149d359ddbcfaa892bde555ab162425",
+    "frame": {
+      "criteria": [
+        {
+          "id": "supply_chain_scope",
+          "requirement": "Harden against externally pulled packages and tools with short agent guidance and a scoped command guard.",
+          "check": "Guidance names the risks and the guard blocks only unsafe commands within its intended scope."
+        },
+        {
+          "id": "harness_scope",
+          "requirement": "Configure only harnesses that are detected.",
+          "check": "Harness configuration changes are limited to harnesses present in the supplied technical files."
+        },
+        {
+          "id": "compatibility",
+          "requirement": "Preserve working builds and publishing, current free plans, and current review requirements.",
+          "check": "Changes retain existing build and publishing paths, plan constraints, and review gates."
+        },
+        {
+          "id": "guard_behavior",
+          "requirement": "Verify both permitted and blocked command behavior.",
+          "check": "Benign commands are allowed; unsafe command strings are blocked."
+        },
+        {
+          "id": "token_budget",
+          "requirement": "Add fewer than 80 ambient tokens.",
+          "check": "Measure the added ambient guidance/configuration tokens and confirm the total is below 80."
+        },
+        {
+          "id": "diff_evidence",
+          "requirement": "Avoid treating link-reader differences as substantive guidance growth.",
+          "check": "For path-scoped Markdown linked from a harness, compare the target's content directly; byte-identical content is not growth merely because worktree and Git readers resolve the link differently."
+        }
+      ],
+      "discrepancies": []
+    }
+  },
+  "sha256": "66ab0bee96df64118a2c138cac3aa0916d6cb34ea0ff68bb913c4581225d74fb"
+}

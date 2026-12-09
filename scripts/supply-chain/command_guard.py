@@ -1,6 +1,7 @@
 """Check proposed commands as text. The agent sandbox controls filesystem access."""
 
 import json
+import posixpath
 import re
 import shlex
 import sys
@@ -12,6 +13,9 @@ USER_NPMRC = re.compile(r"(?:^|=)(?:~[^/]*|\$HOME|\$\{HOME\}|/home/[^/]+|/root)/
 ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
 EXACT_VERSION = re.compile(r"^[A-Za-z0-9_.-]+(?:==|@)v?[0-9]+(?:\.[0-9]+){1,3}(?:[-+][\w.-]+)?$")
 SHELLS = {"bash", "sh", "dash", "zsh", "ksh"}
+RUNTIMES = SHELLS | {"node", "bun", "deno", "perl", "ruby", "php", "lua"}
+DOWNLOADERS = {"curl", "wget"}
+OUTPUT_OPTIONS = {"-o", "--output", "-O", "--output-document", ">", ">>"}
 WRAPPERS = {"command", "env", "exec", "nice", "nohup", "sudo", "time", "timeout"}
 
 
@@ -28,6 +32,16 @@ def exact_uv_tool(arguments):
             return EXACT_VERSION.fullmatch(value.split("=", 1)[1])
     target = next((value for value in arguments if not value.startswith("-")), "")
     return EXACT_VERSION.fullmatch(target)
+
+
+def download_outputs(arguments):
+    paths = set()
+    for index, argument in enumerate(arguments):
+        if argument in OUTPUT_OPTIONS and index + 1 < len(arguments):
+            paths.add(arguments[index + 1])
+        elif argument.startswith(("--output=", "--output-document=")):
+            paths.add(argument.split("=", 1)[1])
+    return {posixpath.normpath(path) for path in paths if path and path != "-"}
 
 
 def check(command, depth=0):
@@ -50,6 +64,7 @@ def check(command, depth=0):
         return False
 
     pipeline_download = False
+    downloaded_paths = set()
     stages = []
     stage = []
     for token in tokens + [";"]:
@@ -72,10 +87,24 @@ def check(command, depth=0):
         if not words:
             continue
         executable, *arguments = words
-        name = binary(executable)
-        if name in SHELLS:
-            if pipeline_download:
+        name = binary(executable) or executable
+        python = re.fullmatch(r"(?:python|pypy)(?:\d+(?:\.\d+)*)?", name)
+        if name in RUNTIMES or python:
+            reads_json = bool(python) and arguments == ["-m", "json.tool"]
+            if pipeline_download and not reads_json:
                 return False
+            if any(posixpath.normpath(arg) in downloaded_paths for arg in arguments):
+                return False
+        if posixpath.normpath(executable) in downloaded_paths:
+            return False
+        if name in {"source", "."} and arguments:
+            if posixpath.normpath(arguments[0]) in downloaded_paths:
+                return False
+        if name in DOWNLOADERS:
+            downloaded_paths.update(download_outputs(arguments))
+        if pipeline_download and name == "tee":
+            downloaded_paths.update(posixpath.normpath(arg) for arg in arguments if not arg.startswith("-"))
+        if name in SHELLS:
             for index, option in enumerate(arguments[:-1]):
                 if re.fullmatch(r"-[a-zA-Z]*c[a-zA-Z]*", option):
                     if not check(arguments[index + 1], depth + 1):
@@ -90,7 +119,7 @@ def check(command, depth=0):
             or name == "uv" and arguments[:2] == ["pip", "install"]):
             return False
         pipeline_download = (
-            (pipeline_download or name in {"curl", "wget"})
+            (pipeline_download or name in DOWNLOADERS)
             and "|" in separator and "||" not in separator
         )
     return True

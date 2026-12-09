@@ -1,0 +1,30 @@
+{
+  "base": "8c2c7b98d66351df8cadc10fb0ca61e9cb0c1f28",
+  "failure_evidence": "validation/reviews/supply-chain/evidence.md",
+  "files": {
+    ".agents/rules/supply-chain.md": "8a377f6072f0c2cb00b0386762e5347a6a691ad139b94f7a76501312e43d4254",
+    ".agents/skills/supply-chain-guard/SKILL.md": "d7c4dd557181a6848b0cbda3aea47f969a0f47965f8e5df01b1eedc2ec477d9e",
+    ".claude/rules/supply-chain.md": "4d2a8bb7df8e2dcf26c6c7b59091719893cfa2ecb505c59b84fb82c50f3b3a95",
+    ".claude/settings.json": "f3683a13feae5eda1d56d2344c916326d86f81dd0022d426f7bbea9e43e6a91e",
+    ".claude/skills/supply-chain-guard": null,
+    ".codex/hooks.json": "0e0c6340aa1b5e00b0e49406d96d4d063465a5f16b8aac185daf5c65c233fa61",
+    ".github/workflows/supply-chain.yml": "b2eaa7ca7ad60e97e36b911711a1f7947ef131aadddaa7700bda005fd8d71ab6",
+    "scripts/agent-cmd-guard.sh": "17d3c72cafd9e8862a54ea59e6bafe635af0efc1afc250bf68246d90f0a262f3",
+    "scripts/supply-chain/command_guard.py": "1e6dec03f8bac2e6042730c0f69511710b9dc90665fc9648b1073675ae2fc677",
+    "tools/tests/test_supply_chain_guard.py": "0bfd6d455442f76c3fb85f3fcc7311a40d5ec3a569b96ff9b7b7f119d478aa65"
+  },
+  "framing": "validation/reviews/supply-chain/frame.json",
+  "input_hashes": {
+    "failure_evidence": "88b3d43cb6c1900ca2831f06a197b2ac9149d359ddbcfaa892bde555ab162425",
+    "framing": "e60afa232293c6bf628d2e84524253f35c7dc72c951ec3e357397d72a7899cf0",
+    "request": "2b7120a2ea59fe7b58a3de33835d461d2fb765a3615bef0917eba8ba15b92164"
+  },
+  "report": {
+    "path": "validation/reviews/supply-chain/report.md",
+    "sha256": "8b8e0a457b54045ce62d560cba9e7620edeeca8d4a251780f094bed0a9675d2f"
+  },
+  "request": "validation/reviews/supply-chain/request.md",
+  "schema": "methodology-review/v1",
+  "scope": "Independent review of workspace package guard, scoped agent adapters, and CI configuration.",
+  "verdict": "accepted"
+}
