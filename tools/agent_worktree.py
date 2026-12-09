@@ -114,7 +114,7 @@ class VcsBackend(Protocol):
         self, root: Path, settings: tuple[tuple[str, str], ...], dry_run: bool = False, enable_fsmonitor: bool = True
     ) -> dict: ...
     def repo_tune_status(
-        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool = True
+        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool | None = True
     ) -> dict: ...
 
 
@@ -390,9 +390,8 @@ class GitBackend:
         self._run(root, "worktree", "prune")
 
     def repo_tune_status(
-        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool = True
+        self, root: Path, settings: tuple[tuple[str, str], ...], enable_fsmonitor: bool | None = True
     ) -> dict:
-        expected_fsm = "true" if enable_fsmonitor else "false"
         current: dict[str, str | None] = {}
         missing: list[str] = []
         for key, expected in settings:
@@ -406,8 +405,13 @@ class GitBackend:
         current["worktree.core.fsmonitor"] = wt_fsm
         if local_fsm is not None:
             missing.append("unset:local.core.fsmonitor")
-        if (wt_fsm or "").lower() != expected_fsm:
-            missing.append("worktree.core.fsmonitor")
+        if enable_fsmonitor is None:
+            if (wt_fsm or "").lower() not in {"true", "false"}:
+                missing.append("worktree.core.fsmonitor")
+        else:
+            expected_fsm = "true" if enable_fsmonitor else "false"
+            if (wt_fsm or "").lower() != expected_fsm:
+                missing.append("worktree.core.fsmonitor")
         return {"tuned": len(missing) == 0, "missing": missing, "current": current}
 
     def tune_repo(
@@ -1136,7 +1140,7 @@ def _audit_one(
     backend: VcsBackend,
     base_override: str | None,
     max_hours: float,
-    enable_fsmonitor: bool = True,
+    enable_fsmonitor: bool | None = True,
 ) -> dict:
     root = backend.repo_root(repo_path)
     primary = backend.primary_root(root)
@@ -1215,7 +1219,7 @@ def cmd_audit(args: argparse.Namespace, backend: VcsBackend) -> dict:
     seen_primary: set[Path] = set()
     reports: list[dict] = []
     skipped: list[dict] = []
-    enable_fsmonitor = _resolve_fsmonitor(args)
+    enable_fsmonitor: bool | None = False if not _resolve_fsmonitor(args) else None
     for rp in repos:
         try:
             root = backend.repo_root(rp)
@@ -1329,6 +1333,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_audit.add_argument("--workspace", help="Directory containing multiple repositories")
     p_audit.add_argument("--base", help="Base ref for merged checks")
     p_audit.add_argument("--max-worktree-hours", type=float, default=DEFAULT_STALE_HOURS)
+    p_audit.add_argument("--no-fsmonitor", action="store_true", help="Require worktree core.fsmonitor=false")
     p_audit.add_argument("--json", action="store_true")
 
     p_tune = sub.add_parser("tune", help="Apply low-write local Git settings (incremental maintenance, sparse index)")

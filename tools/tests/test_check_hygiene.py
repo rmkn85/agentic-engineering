@@ -180,6 +180,32 @@ class HygieneTests(unittest.TestCase):
         self.assertIn("oversized binary blob", bad_res.stdout)
         self.assertIn("raw video blob tracked", bad_res.stdout)
 
+    def test_forbidden_tracked_prefixes_with_staged_and_since(self):
+        self.commit(
+            ".worktree-profiles.json",
+            '{"schemaVersion": 1, "forbiddenTrackedPrefixes": ["design/evidence", "modules/*/verification/202*"], '
+            '"profiles": {"default": {"mode": "cone", "include": ["src"]}}}\n',
+        )
+        self.git("checkout", "-q", "-b", "slop-branch")
+        dump_log = self.root / "modules/alpha/verification/2026-12-09-run/output.log"
+        dump_log.parent.mkdir(parents=True, exist_ok=True)
+        dump_log.write_text("verbose trace\n")
+        shot = self.root / "design/evidence/run1/frame.json"
+        shot.parent.mkdir(parents=True, exist_ok=True)
+        shot.write_text("{}\n")
+        self.git("add", "-f", "modules/alpha/verification/2026-12-09-run/output.log", "design/evidence/run1/frame.json")
+
+        staged_res = self.run_tool("--strict", "--check-blobs", "--staged")
+        self.assertEqual(staged_res.returncode, 1)
+        self.assertIn("forbidden tracked prefix: modules/alpha/verification/2026-12-09-run/output.log", staged_res.stdout)
+        self.assertIn("forbidden tracked prefix: design/evidence/run1/frame.json", staged_res.stdout)
+
+        self.git("commit", "-qm", "commit forbidden dumps")
+        since_res = self.run_tool("--strict", "--check-blobs", "--since", "main")
+        self.assertEqual(since_res.returncode, 1)
+        self.assertIn("forbidden tracked prefix: modules/alpha/verification/2026-12-09-run/output.log", since_res.stdout)
+        self.assertIn("forbidden tracked prefix: design/evidence/run1/frame.json", since_res.stdout)
+
 
 class HygieneWithoutMainTests(unittest.TestCase):
     def test_master_trunk_and_missing_base_do_not_crash(self):

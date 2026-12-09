@@ -97,16 +97,24 @@ def _config_get(path: Path, key: str) -> str | None:
     return proc.stdout.strip() if proc.returncode == 0 else None
 
 
-def _admitted_roots(root: Path) -> list[str]:
+def _read_profile_list(root: Path, key: str) -> list[str]:
     profile_path = root / PROFILE_FILENAME
     if not profile_path.is_file():
         return []
     try:
         data = json.loads(profile_path.read_text(encoding="utf-8"))
-        roots = data.get("admittedBinaryRoots") or []
+        roots = data.get(key) or []
         return [r.strip("/") for r in roots if isinstance(r, str) and r.strip()]
     except (OSError, ValueError, TypeError):
         return []
+
+
+def _admitted_roots(root: Path) -> list[str]:
+    return _read_profile_list(root, "admittedBinaryRoots")
+
+
+def _forbidden_prefixes(root: Path) -> list[str]:
+    return _read_profile_list(root, "forbiddenTrackedPrefixes")
 
 
 def _matches_admitted_root(path: str, roots: list[str]) -> bool:
@@ -152,10 +160,17 @@ def _blob_findings(root: Path, base: str | None, since: str | None, staged: bool
         candidates = git(root, "ls-files")
 
     admitted = _admitted_roots(root)
+    forbidden = _forbidden_prefixes(root)
     for path in candidates:
         suffix = os.path.splitext(path)[1].lower()
         if suffix in RAW_VIDEO_EXTS:
             found.append(f"raw video blob tracked: {path} (store video evidence outside the default branch)")
+            continue
+        if forbidden and _matches_admitted_root(path, forbidden):
+            found.append(
+                f"forbidden tracked prefix: {path} "
+                "(declared in .worktree-profiles.json forbiddenTrackedPrefixes)"
+            )
             continue
         if suffix in MEDIA_BLOB_EXTS and not _matches_admitted_root(path, admitted):
             size = _blob_size(root, path, staged)

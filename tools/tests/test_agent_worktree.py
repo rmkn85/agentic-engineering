@@ -242,6 +242,12 @@ class AgentWorktreeTests(unittest.TestCase):
         self.assertEqual(self.git("config", "--worktree", "--get", "core.fsmonitor", cwd=wt).strip(), "false")
         self.assertEqual(self.git("config", "--worktree", "--get", "core.untrackedCache", cwd=wt).strip(), "true")
 
+        audited = self.run_cli("audit", "--repo", str(self.repo), "--json")
+        self.assertEqual(audited.returncode, 0, audited.stderr + audited.stdout)
+        a_repo = json.loads(audited.stdout)["repositories"][0]
+        self.assertTrue(a_repo["tuned"])
+        self.assertEqual(a_repo["missingTuneKeys"], [])
+
 
 if __name__ == "__main__":
     unittest.main()
