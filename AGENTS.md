@@ -2,13 +2,13 @@
 
 Block unpinned tools, invented packages, and weakened locks or script controls. Load `.agents/skills/supply-chain-guard/SKILL.md` before dependency, external source, CI, Docker, or MCP work.
 
-This public repository teaches coding agents to reach the **requested outcome** with less model usage, wall time, repeated work, retries and human effort. Your own work here follows the same method.
+Apply this public corpus to reach the **requested outcome** with less model usage, time, rework, retries and human effort.
 
-Read the [operating corpus](docs/agent-corpus/README.md), including [default writing](docs/agent-corpus/README.md#default-writing). Load deeper guides only for the current decision. Open `references/` only for methodology audits.
+Read the [corpus](docs/agent-corpus/README.md) and [writing rules](docs/agent-corpus/README.md#default-writing). Load guides for the current decision and `references/` only for methodology audits.
 
 ## Work backward from the goal
 
-Start with `python3 tools/work_audit.py` and do its FOCUS line first unless the user names a different task; it reads this repository's history. Progress is changed behaviour that a check proves; records, handoffs and process changes support it, so replace them instead of appending.
+Run `python3 tools/work_audit.py` and follow FOCUS unless the user specifies another task. Prove changed behaviour with a check. Replace supporting records, handoffs and process notes as needed.
 
 1. **State the goal and its evidence first.** For any multi-step task, write the user outcome and the checks that prove it in `.agent/goal.json` (format: `python3 tools/finish_check.py --help`). Under the [specification contract](docs/specifications/README.md), preserve requirement authority and meaning, connect construction to independent evidence, and never invent requirements or weaken acceptance. Migrate existing or active work through [standards migration](docs/adoption/standards-migration.md), preserving local rules and unfinished work. Optimise execution, not scope: keep success criteria, source coverage, permissions and the quality bar. Human-facing work follows the [interface contract](docs/interfaces/accessible-interfaces.md): accessible operation, rendered comprehension and machine semantics are separate obligations; a new barrier is a defect, not polish.
 2. **Choose the shortest path that closes the remaining gap.** Rank work: keep running systems up ([recovery](docs/execution/bounded-recovery.md)), then make failures explain themselves ([feedback](skills/instrumenting-runtime-feedback/SKILL.md)), then deliver new results. At checkpoints use [delivery steering](skills/steering-delivery/SKILL.md). Check feasibility before dependent preparation. Keep preparation sandboxed and external effects last; bind them to [reviewed native activities](docs/adoption/native-command-bindings.md#sandbox-first-external-activities) and allowlist each bounded activity once in `configs/allowed-activities.json`. When an activity is missing, propose one for review; equivalent access through an ad-hoc command or another surface skips that review.
