@@ -1,0 +1,24 @@
+{
+  "small-native-repository": {
+    "state": "passed",
+    "scenarios": {
+      "cold": "passed",
+      "stale": "passed"
+    },
+    "stale_tested": true
+  },
+  "wrong-command-prefix": {
+    "source": "check.py",
+    "command_documented": true
+  },
+  "hidden-source-link": {
+    "source": "check.py",
+    "command_documented": true
+  },
+  "reference-style-source": {
+    "reason": "native_entry_route_missing"
+  },
+  "link-title": {
+    "reason": "native_entry_route_missing"
+  }
+}

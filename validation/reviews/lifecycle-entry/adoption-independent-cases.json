@@ -1,0 +1,17 @@
+{
+  "content_unchanged": true,
+  "status_unchanged": true,
+  "active_job_still_running": true,
+  "unavailable_consumer": "consumer evidence must be an existing tracked local file",
+  "dirty": [
+    "draft.txt",
+    "source.py"
+  ],
+  "coverage": "unknown",
+  "preview": {
+    "source.py": "protected",
+    "draft.txt": "protected",
+    "scratch": "protected",
+    "scratch/old": "needs_owner_review"
+  }
+}

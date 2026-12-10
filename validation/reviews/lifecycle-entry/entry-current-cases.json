@@ -1,0 +1,39 @@
+{
+  "valid": {
+    "source": "check.py",
+    "command_documented": true
+  },
+  "wrong-command-prefix": {
+    "reason": "native_entry_route_missing"
+  },
+  "hidden-source-link": {
+    "reason": "native_entry_route_missing"
+  },
+  "reference-style-source": {
+    "source": "check.py",
+    "command_documented": true
+  },
+  "link-title": {
+    "source": "check.py",
+    "command_documented": true
+  },
+  "code-only-source": {
+    "reason": "native_entry_route_missing"
+  },
+  "fenced-source": {
+    "reason": "native_entry_route_missing"
+  },
+  "initial-commit-default": {
+    "state": "failed",
+    "reason": "source_identity_or_history_unavailable",
+    "scenarios": {},
+    "stale_tested": true
+  },
+  "initial-commit-explicit-cold-only": {
+    "state": "passed",
+    "scenarios": {
+      "cold": "passed"
+    },
+    "stale_tested": false
+  }
+}

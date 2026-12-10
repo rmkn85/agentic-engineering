@@ -1,0 +1,23 @@
+{
+  "schema": "methodology-review/v1",
+  "verdict": "accepted",
+  "base": "fdd0c0ca4fdca1775b2ec1efaedc3bc91b6e57f9",
+  "reviewed_commit": "b592f6da9ee742df344df9bd368c83efb7a099c1",
+  "scope": "Native entry route, cold and stale contributor checks and Make wiring",
+  "request": "validation/reviews/lifecycle-entry/request.md",
+  "failure_evidence": "validation/reviews/lifecycle-entry/evidence.md",
+  "framing": "validation/reviews/lifecycle-entry/frame.json",
+  "files": {
+    "Makefile": "d53c44c720dabee367dc91bb6eff673f43955274516ea900699240f76d81e2dd",
+    "tools/check-fresh.py": "9fe5fe82a2249e6254b782c9dec8275a12cc0337cb19751402b6d1d658b37167"
+  },
+  "input_hashes": {
+    "request": "01a09fb925a43f4a542611fc1be90f0e39535887d16367e4067afe3ec2e59a21",
+    "failure_evidence": "1836e46dcba62b5e5c448c738b04fd16d25f84875a31be090f80f5bbdab8d62f",
+    "framing": "8eee814cf4a92f46006b8bb89030e5873dbf447674b19a0e5a1f037786273b49"
+  },
+  "report": {
+    "path": "validation/reviews/lifecycle-entry/report.md",
+    "sha256": "272a3f37d326846dd7c84a65b4cf8c3cdccd7612f9345388c8850b11f5ed35da"
+  }
+}

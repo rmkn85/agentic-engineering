@@ -1,0 +1,53 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "01a09fb925a43f4a542611fc1be90f0e39535887d16367e4067afe3ec2e59a21",
+    "failure_sha256": "1836e46dcba62b5e5c448c738b04fd16d25f84875a31be090f80f5bbdab8d62f",
+    "frame": {
+      "criteria": [
+        {
+          "id": "C1",
+          "requirement": "A fresh repository has one navigable route from its entry instructions to the relevant source and verification command.",
+          "check": "Start at only the repository entry instructions in a fresh checkout; follow the documented route and identify the source and runnable verification command without relying on prior project knowledge. Fail on missing, ambiguous, or broken steps."
+        },
+        {
+          "id": "C2",
+          "requirement": "A small repository can satisfy the contract using its existing README and native check.",
+          "check": "Exercise a small repository whose only entry documentation is its README and whose verification is its native check; verify the contract accepts this arrangement without requiring an additional framework or parallel documentation."
+        },
+        {
+          "id": "C3",
+          "requirement": "First adoption supplies a read-only inventory and consumer checks.",
+          "check": "Run the adoption inventory and consumer inspection against recorded before-state; verify repository content and work are unchanged, inventory findings identify their scope, and consumer checks report inspected evidence and unavailable declarations distinctly."
+        },
+        {
+          "id": "C4",
+          "requirement": "First adoption supplies a reversible cleanup preview that preserves dirty work and active jobs.",
+          "check": "Use a dirty checkout and an active job, request the cleanup preview, and compare before-state with after-state. Verify the preview makes no destructive changes, identifies protected work, and gives a concrete reversible cleanup proposal or explicitly reports why a safe proposal cannot be made."
+        },
+        {
+          "id": "C5",
+          "requirement": "Maintenance reruns affected checks when instructions, producers, filters, or harness capabilities change.",
+          "check": "Independently change each named input category in turn and inspect the resulting maintenance behavior; verify the checks affected by that change are rerun, and a previously passing receipt is not treated as current evidence for changed behavior."
+        },
+        {
+          "id": "C6",
+          "requirement": "Clean and stale checkout trial results do not substitute for evidence that entry instructions lead newcomers to source and verification.",
+          "check": "Inspect acceptance evidence for both native trial execution and entry-route discovery. Fail if clean/stale command success alone is used to establish newcomer discoverability."
+        },
+        {
+          "id": "C7",
+          "requirement": "Adoption reports the limits of its evidence when consumer declarations are unavailable, work is dirty, or jobs are active.",
+          "check": "Exercise each case independently and verify the report identifies what was inspected, what could not be established, and any preservation constraint without claiming unsupported completeness."
+        },
+        {
+          "id": "C8",
+          "requirement": "Integration includes independent inspection of changes to the native trial and the Make entry that runs it.",
+          "check": "Have a reviewer inspect the actual native-trial and Make-entry changes against these criteria and verify their wiring and observable behavior; require evidence beyond the implementer summary or passing receipt."
+        }
+      ],
+      "discrepancies": []
+    }
+  },
+  "sha256": "d149cb100de97d121020db1f1f25c49bdb79e1e21130b89dc0ec721cbc27f59e"
+}
