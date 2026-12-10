@@ -26,7 +26,7 @@ prove:
 hygiene:
 	@python3 tools/check_hygiene.py --strict $(if $(BASE),--base $(BASE),)
 contributor-trial:
-	@python3 tools/check-fresh.py --timeout 120 -- make check
+	@python3 tools/check-fresh.py --entry README.md --route-source tools/check-fresh.py --timeout 120 -- make check
 external-report:
 	@python3 tools/external_practices.py report
 external-smoke:
@@ -41,3 +41,7 @@ context7-cache-apply:
 .PHONY: context7-cache-probe
 context7-cache-probe:
 	@./tools/make context7-cache-probe CONFIG_SHA256=$(CONFIG_SHA256)
+
+.PHONY: adoption-inventory
+adoption-inventory:
+	@python3 tools/lifecycle_inventory.py

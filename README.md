@@ -101,6 +101,14 @@ This avoids turning the repository itself into the failure mode it warns about: 
 
 ## Quick adoption
 
+For a fresh checkout, read this entry, inspect the [native trial source](tools/check-fresh.py),
+and run `make check`. `make contributor-trial` repeats that command from cold/stale
+committed checkouts and verifies this navigation route. It proves executable
+source access and verification, not agent comprehension or product acceptance.
+For an existing checkout, `make adoption-inventory` calls the read-only
+[inventory source](tools/lifecycle_inventory.py); see the
+[newcomer lifecycle route](docs/adoption/newcomer-contract.md#lifecycle-entry-by-repository-state).
+
 For teams that want immediate improvements without changing their architecture or agent framework, use [`docs/adoption/quick-wins.md`](docs/adoption/quick-wins.md).
 
 The first steps are intentionally boring: inspect instruction footprint, quiet noisy tool output, route exact work to exact tools, stop rereading unchanged state, keep validation proportional, and benchmark only the uncertain choices.

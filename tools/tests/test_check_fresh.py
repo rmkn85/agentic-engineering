@@ -58,6 +58,32 @@ class FreshTests(unittest.TestCase):
         self.assertNotEqual(result["candidate"], result["stale_base"])
         self.assertEqual(self.git("status", "--porcelain"), "")
 
+    def test_root_entry_route_reaches_native_source_and_command(self):
+        (self.source / "README.md").write_text("[start](guide.md)\n")
+        (self.source / "guide.md").write_text("Run `make check`. [source](check.py)\n")
+        (self.source / "check.py").write_text("pass\n")
+        (self.source / "Makefile").write_text("check:\n\t@" + sys.executable + " check.py\n")
+        self.commit()
+        output = Path(tempfile.mkdtemp(dir=self.base))
+        result = fresh.exercise(self.source, ["make", "check"], output, 10, "README.md", "check.py")
+        self.assertEqual(result["state"], "passed", result)
+        self.assertTrue(all(r["entry_route"]["command_documented"] for r in result["scenarios"]))
+
+    def test_entry_route_cannot_pass_on_file_presence_without_navigation(self):
+        (self.source / "README.md").write_text("Run `make check`.\n")
+        (self.source / "check.py").write_text("pass\n")
+        self.commit()
+        output = Path(tempfile.mkdtemp(dir=self.base))
+        result = fresh.exercise(self.source, ["make", "check"], output, 10, "README.md", "check.py")
+        self.assertEqual(result["reason"], "native_entry_route_missing")
+        self.assertFalse((output / "execution").exists())
+
+    def test_entry_route_cannot_pass_without_documented_native_verification(self):
+        (self.source / "README.md").write_text("[source](value.txt)\n")
+        self.commit()
+        with self.assertRaisesRegex(fresh.TrialFailure, "native_entry_route_missing"):
+            fresh.entry_route(self.source, "README.md", "value.txt", ["make", "check"], self.env)
+
     def test_warm_home_dependency_is_exposed_not_inherited(self):
         home = self.base / "warm-home"
         home.mkdir()

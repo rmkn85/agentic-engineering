@@ -26,6 +26,13 @@ Reuse native components, formatter, type checker, tests, CI and diagnostics. Add
 
 ### 1. Preserve identity and owned work
 
+Start first adoption with the [read-only lifecycle inventory](newcomer-contract.md#lifecycle-entry-by-repository-state):
+tracked source, known consumers, dirty/active/pinned resources and an explicit
+cleanup preview. An empty consumer declaration is unknown coverage. Preserve
+tracked content and unfinished work; any retirement uses the owner's maintained
+producer after its retention decision. For a fresh small repository, bind its
+existing entry to source and verification without importing unused scaffolds.
+
 Record the current task, source revision, dirty-state qualification, active checks and next action in the existing continuation record. Preserve unrelated edits and coordinate with other writers. Use the project's authorized checkpoint/commit route; do not blindly commit other agents' work or sensitive files. A checkpoint is not permission to reset, clean, delete, force-push or switch branches.
 
 Read the approved upstream revision through an authorized checkout or connector. Record the exact commit used. A request to use latest means resolve the upstream head now and pin the reviewed snapshot, not trust a stale checkout or continually move the target during implementation. Keep stricter applicable local/product rules; reconcile contradictions rather than silently choosing the easier rule.
@@ -73,6 +80,8 @@ Run focused checks on the changed contract and broader acceptance at the existin
 Record source revision, local mapping/adaptations, actual results and remaining gaps. Resume the original product task in the same authorized run when unblocked. A standards update is not a reason to stop at a documentation report, nor to claim all legacy areas were migrated.
 
 ## Maintenance and rollback
+
+Review touched source and consumer drift with the scoped native checks selected at adoption. Reuse evidence until its relevant inputs change; broaden at the existing integration boundary.
 
 Review the profile when affected behavior changes, an incident exposes a gap, required tooling/standards change, or the owner requests an upgrade. Reuse valid checks and stable local copies between those triggers. Do not fail a build merely because upstream released another commit.
 

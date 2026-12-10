@@ -7,8 +7,12 @@ It changes no contributor checkout and never pushes or installs dependencies.
 from __future__ import annotations
 
 import argparse
+from collections import deque
 import json
 import os
+import re
+import shlex
+from urllib.parse import unquote, urlsplit
 from pathlib import Path
 import shutil
 import signal
@@ -79,7 +83,49 @@ def git(cwd: Path, env: dict[str, str], *args: str) -> str:
         raise TrialFailure("source_identity_or_history_unavailable") from error
 
 
-def exercise(source: Path, command: list[str], output: Path, timeout: int) -> dict:
+def entry_route(root: Path, entry: str, source: str, command: list[str],
+                env: dict[str, str]) -> dict:
+    """Check local tracked Markdown navigation, not model comprehension."""
+    if entry not in ("README.md", "AGENTS.md"):
+        raise TrialFailure("entry_must_be_root_readme_or_agents")
+    tracked = set(git(root, env, "ls-files", "-z").split("\0"))
+    pending, seen = deque([entry]), set()
+    reached_source = False
+    command_documented = False
+    while pending and not (reached_source and command_documented):
+        name = pending.popleft()
+        if name in seen or name not in tracked:
+            continue
+        path = root / name
+        if any(p.is_symlink() for p in [path, *path.parents] if p != root):
+            continue
+        seen.add(name)
+        if name == source and path.is_file():
+            reached_source = True
+        if path.suffix.lower() != ".md":
+            continue
+        text = path.read_text(encoding="utf-8")
+        command_documented |= shlex.join(command) in text
+        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+            try:
+                target = urlsplit(target.strip("<>"))
+            except ValueError:
+                continue
+            if target.scheme or target.netloc or not target.path:
+                continue
+            linked = (path.parent / unquote(target.path)).resolve()
+            try:
+                pending.append(linked.relative_to(root).as_posix())
+            except ValueError:
+                continue
+    if not reached_source or not command_documented:
+        raise TrialFailure("native_entry_route_missing")
+    return {"entry": entry, "source": source, "command_documented": True,
+            "scope": "tracked_local_navigation_and_executed_native_command"}
+
+
+def exercise(source: Path, command: list[str], output: Path, timeout: int,
+             entry: str = None, route_source: str = None) -> dict:
     started = time.monotonic()
     receipt = {"schema": 1, "scope": "committed_source_native_check",
                "state": "failed", "command": command, "scenarios": [],
@@ -132,6 +178,10 @@ def exercise(source: Path, command: list[str], output: Path, timeout: int) -> di
             if os.environ.get("GITHUB_ACTIONS") == "true":
                 native_env.update(GITHUB_ACTIONS="true", GITHUB_SHA=candidate,
                                   GITHUB_WORKSPACE=str(clone))
+            if entry is not None or route_source is not None:
+                if not entry or not route_source:
+                    raise TrialFailure("entry_and_route_source_required_together")
+                row["entry_route"] = entry_route(clone, entry, route_source, command, native_env)
             log = output / f"{scenario}-native.log"
             row["log"] = str(log)
             native_started = time.monotonic()
@@ -179,6 +229,8 @@ def exercise(source: Path, command: list[str], output: Path, timeout: int) -> di
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default=".")
+    parser.add_argument("--entry", choices=("README.md", "AGENTS.md"))
+    parser.add_argument("--route-source", help="Tracked source reachable through local Markdown links")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds per command")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -193,7 +245,8 @@ def main(argv=None) -> int:
                           "state": "failed", "reason": "trial_storage_unavailable",
                           "command": command, "scenarios": []}, sort_keys=True))
         return 1
-    result = exercise(Path(args.source).resolve(), command, output, args.timeout)
+    result = exercise(Path(args.source).resolve(), command, output, args.timeout,
+                      args.entry, args.route_source)
     result["evidence_directory"] = str(output)
     try:
         (output / "receipt.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

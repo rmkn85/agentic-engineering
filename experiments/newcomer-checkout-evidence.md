@@ -11,3 +11,15 @@ The multiple-push-destination case failed against the first implementation, whic
 Not established: actual low-cost-model task completion, native host instruction delivery, full dependency bootstrap, cross-repository integration, product acceptance, CI runner availability, deployment, or token savings. Those are separate layers of the [repository-only contributor contract](../docs/adoption/newcomer-contract.md).
 
 Rerun the suite after modifying the helper or adopting a changed copy. A copy's hash identifies content; it does not substitute for behavioral validation of the surrounding workflow.
+
+## Lifecycle route regression
+
+The fresh helper optionally verifies a README/AGENTS navigation route through
+tracked local Markdown to an owned source file, with the exact native command
+in reached documentation. `make contributor-trial` enables that check here.
+Tests distinguish reachable source plus executed verification from file presence
+alone and missing command discovery. The inventory tests exercise real local Git
+state, sentinel preservation, active/pin ancestor and child protection, traversal
+rejection and symlink protection. These deterministic checks establish helper
+behavior; they do not establish a newcomer model's comprehension, complete
+consumer discovery or a deletion decision.

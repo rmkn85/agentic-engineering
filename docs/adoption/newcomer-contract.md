@@ -6,6 +6,51 @@ This extends the existing [execution corpus](../agent-corpus/README.md) and [loc
 
 Use the [specification contract](../specifications/README.md) from the first meaningful change. For a new adoption or an update to an existing/active project, follow [standards migration](standards-migration.md): select the relevant profile, preserve local adaptations and owned work, and distinguish a wording change from a behavioral change. Standards adoption must improve the assigned engineering work rather than replace it with a compliance project.
 
+## Lifecycle entry by repository state
+
+Use one existing README or AGENTS route to the owned source and its native
+verification command. A small fresh repository needs no new manifest, scaffold,
+size gate or global tier map. Put the route in its existing entry and prove one
+useful change through it. The optional [fresh trial helper](../../tools/check-fresh.py)
+accepts `--entry README.md --route-source tools/check.py -- make check`: each
+cold/stale checkout must navigate tracked local Markdown links to that source,
+find the exact command in reached documentation, then execute that command.
+Navigation is mechanical evidence; ordinary agent/host application remains a
+separate trial. Repositories without Make use their existing native command.
+
+For first adoption into an existing repository, begin read-only. Run the optional
+[inventory helper](../../tools/lifecycle_inventory.py) through the native entry
+(`make adoption-inventory` in this repository). It reports every tracked path,
+working bytes, missing files and dirty work. Declare consumers and proposed
+cleanup paths when inspecting a specific adoption, for example:
+
+```sh
+python3 tools/lifecycle_inventory.py --consumer library-client --consumer-path tests/test_client.py --candidate scratch/old --active scratch/current --pinned scratch/retained
+```
+
+Consumer names are owner declarations, not proven dependency discovery. Optional
+`--consumer-path` checks that an owner-selected consumer/test/evidence path is
+tracked and available without symlink escape, recording its current digest;
+missing paths fail. It does not execute or certify that evidence. Reconcile
+them with native imports, package boundaries, documentation links and consumer
+checks before changing a shared contract. A missing declaration leaves consumer
+coverage unknown. Preview candidates are explicit proposals, never deletion
+instructions. Tracked files, dirty/untracked work, symlink paths and overlaps with
+declared active/pinned resources are protected. Git cannot discover ignored jobs
+or pins: supply them from their maintained producer before reviewing cleanup.
+Anything else still needs its owner, purpose, completion and retention decision;
+use the [resource lifecycle](../execution/resource-lifecycle.md) and the existing
+producer's guarded retirement path. The helper never deletes, writes an adoption
+manifest or contacts upstream. Working bytes do not measure Git history or
+allocated disk space.
+
+During maintenance, use touched paths and observed drift to select the smallest
+relevant native source/consumer checks. Reuse unchanged valid evidence; rerun
+checks whose source, contract, consumer, interpreter or environment inputs changed.
+Escalate to the existing integration check for changes spanning those boundaries.
+Keep stronger local obligations and unfinished work. No periodic whole-repository
+conversion follows from adoption.
+
 ## Boundary and prerequisite
 
 Repository automation starts after the host can read the repository and run its declared base tooling. It cannot manufacture account consent, network access, credentials, licensed data, physical hardware or an authorized deployment destination. Provision these once through the host's supported setup. Classify a missing prerequisite once with its owner and retry condition; do not make every task rediscover it or broaden permissions to work around it.
