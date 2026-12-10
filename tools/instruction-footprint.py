@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
@@ -66,14 +67,14 @@ def classify(path: Path, root: Path) -> tuple[str, str] | None:
 
 
 def iter_files(root: Path) -> Iterable[Path]:
-    for path in root.rglob("*"):
-        if not path.is_file():
-            continue
-        rel_parts = path.relative_to(root).parts
-        if any(part in IGNORED_DIRS for part in rel_parts):
-            continue
-        if classify(path, root) is not None:
-            yield path
+    for directory, directories, filenames in os.walk(root, topdown=True, followlinks=False):
+        directories[:] = [name for name in directories if name not in IGNORED_DIRS]
+        for name in filenames:
+            if name in IGNORED_DIRS:
+                continue
+            path = Path(directory) / name
+            if classify(path, root) is not None and path.is_file():
+                yield path
 
 
 def inspect(path: Path, root: Path) -> Entry:
