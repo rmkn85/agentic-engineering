@@ -345,9 +345,10 @@ def restore(plan, request):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['observe', 'capability', 'init', 'plan', 'preserve', 'verify', 'apply', 'restore'])
+    parser.add_argument('command', choices=['observe', 'capability', 'init', 'plan', 'preserve', 'verify', 'apply', 'restore', 'route'])
     parser.add_argument('--request')
     parser.add_argument('--plan')
+    parser.add_argument('--previous', help='previous route receipt for continuation')
     parser.add_argument('--spec')
     parser.add_argument('--observation')
     parser.add_argument('--state')
@@ -355,7 +356,11 @@ def main(argv=None):
     parser.add_argument('--output', help='new JSON output file; no overwrite')
     args = parser.parse_args(argv)
     try:
-        if args.command == 'observe':
+        if args.command == 'route':
+            from route_runtime import select_route
+            result = select_route(read(args.request), read(args.observation) if args.observation else None,
+                                  read(args.previous) if args.previous else None)
+        elif args.command == 'observe':
             if not args.state or not args.expect:
                 raise ValueError('observe requires state and expect')
             statepath = safe_path(args.state)
@@ -380,7 +385,7 @@ def main(argv=None):
                 json.dump(result, stream, sort_keys=True, indent=2)
                 stream.write('\n')
         print(json.dumps(result, sort_keys=True, allow_nan=False))
-        return 0
+        return 1 if args.command == 'route' and result["state"] not in {"selected", "verified"} else 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         print(json.dumps({'schema': SCHEMA, 'status': 'error', 'error': str(error)}), file=sys.stderr)
         return 2

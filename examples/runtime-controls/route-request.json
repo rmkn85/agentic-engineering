@@ -1,0 +1,30 @@
+{
+  "phase": "initial",
+  "sourceRevision": "immutable-source-revision",
+  "authorityRevision": "owner-revision-2",
+  "currentRevision": "owner-revision-2",
+  "nextCheck": "before native dispatch",
+  "constraints": {
+    "spendPools": ["included"],
+    "dataClasses": ["restricted"],
+    "maxSpend": "10",
+    "spent": "7",
+    "spendUnit": "credits"
+  },
+  "routes": [{
+    "id": "engineering",
+    "model": "authorized-model",
+    "effort": "medium",
+    "provider": "authorized-provider",
+    "harness": "authorized-harness",
+    "supported": {"model": true, "effort": true, "provider": true, "harness": true},
+    "authorized": true,
+    "authorityRevision": "owner-revision-2",
+    "available": true,
+    "spendPool": "included",
+    "dataClasses": ["restricted"],
+    "estimatedCharge": "2",
+    "spendUnit": "credits",
+    "priority": 0
+  }]
+}

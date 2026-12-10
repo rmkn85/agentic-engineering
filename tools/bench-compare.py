@@ -7,10 +7,11 @@ from pathlib import Path
 def load(p): return json.loads(Path(p).read_text())
 
 def tok(m):
-    u=m.get("usage") or {}
+    operation=m.get("operation_usage")
+    u=(operation.get("usage") or {}) if isinstance(operation,dict) else (m.get("usage") or {})
     # Keep reasoning separate; client versions may account it differently in output_tokens.
     fields=("input_tokens","cached_input_tokens","output_tokens","reasoning_output_tokens")
-    turns=m.get("per_turn_usage")
+    turns=None if isinstance(operation,dict) else m.get("per_turn_usage")
     def value(k):
         # Older metrics filled missing fields with zero. Their retained turn
         # records let us distinguish a measured zero from unavailable usage.
@@ -64,6 +65,20 @@ def estimate_cost(tokens, rates):
         return None
     return ((i-c)*rates[0]+c*rates[1]+o*rates[2])/Decimal(1_000_000)
 
+def recorded_cost(m, kind):
+    """Actual and estimated prices remain distinct and in their reported currency."""
+    entry=((m.get("operation_usage") or {}).get("cost") or {}).get(kind) or {}
+    value=entry.get("amount")
+    currency=entry.get("currency")
+    if value is None or not isinstance(currency,str) or not currency:
+        return "unavailable"
+    try:
+        number=nonnegative_decimal(str(value))
+    except argparse.ArgumentTypeError:
+        return "unavailable"
+    return f"{number} {currency}"
+
+
 def nonnegative_decimal(value):
     try:
         number=Decimal(value)
@@ -85,8 +100,8 @@ def main():
     ms=[load(p) for p in ns.metrics]
     price_col=" API-equivalent cost |" if prices[0] is not None else ""
     price_rule="---:|" if prices[0] is not None else ""
-    print(f"| label | accept | worker s | input | cached | cache % | output | reasoning | turns | commands | changed files | peak root input | compactions |{price_col} eval s | passing-eval observed loop s |")
-    print(f"|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|{price_rule}---:|---:|")
+    print(f"| label | accept | worker s | input | cached | cache % | output | reasoning | turns | commands | changed files | peak root input | compactions | actual cost | recorded estimate |{price_col} eval s | passing-eval observed loop s |")
+    print(f"|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|{price_rule}---:|---:|")
     for m in ms:
         i,c,o,r=tok(m); ratio=f"{100*c/i:.1f}%" if i is not None and c is not None and i>0 else "unavailable"
         accept=acceptance(m)
@@ -97,5 +112,5 @@ def main():
         compactions=root.get("compaction_count")
         price=estimate_cost((i,c,o,r),prices) if prices[0] is not None else None
         extra=f" {price:.4f} |" if price is not None else " unavailable |" if prices[0] is not None else ""
-        print(f"| {m['label']} | {accept} | {seconds(worker)} | {display(i)} | {display(c)} | {ratio} | {display(o)} | {display(r)} | {q['turns']} | {q['commands']} | {g['changed_files']} | {display(peak)} | {display(compactions)} |{extra} {seconds(evaluation)} | {seconds(loop)} |")
+        print(f"| {m['label']} | {accept} | {seconds(worker)} | {display(i)} | {display(c)} | {ratio} | {display(o)} | {display(r)} | {q['turns']} | {q['commands']} | {g['changed_files']} | {display(peak)} | {display(compactions)} | {recorded_cost(m,"actual")} | {recorded_cost(m,"estimated")} |{extra} {seconds(evaluation)} | {seconds(loop)} |")
 if __name__=="__main__": main()

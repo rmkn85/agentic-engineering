@@ -12,6 +12,11 @@ and owner bookkeeping. Use them when those costs are smaller than repeated
 observation or reconstruction; a short operation without disposable state does
 not need a lifecycle record. No measured token, time or storage saving is claimed.
 
+Route selection and complete-operation usage accounting use the same native
+entry: `python3 tools/control_runtime.py route --request
+examples/runtime-controls/route-request.json`. See [runtime economics](runtime-economics.md)
+for authority-preserving continuation, observed controls and benchmark event coverage.
+
 ## Trust and native adoption
 
 The native owner supplies selected decision fields, authorization observations,

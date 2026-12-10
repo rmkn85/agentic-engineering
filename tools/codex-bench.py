@@ -95,6 +95,24 @@ def summarize_root_responses(events_path, codex_home):
             "peak_cached_input_tokens":max(cached)}
 
 
+def collect_operation_usage(run_dir):
+    """Optional native-adapter sidecar; an invalid record never falls back to zero."""
+    path = run_dir / "operation-usage.json"
+    if not path.exists():
+        return None
+    try:
+        from usage_accounting import aggregate
+        if path.is_symlink():
+            raise ValueError("operation usage must be a file in this run")
+        events = json.loads(path.read_text())
+        if not isinstance(events, list):
+            raise ValueError("operation usage must be an event array")
+        return aggregate(events)
+    except (OSError, ValueError, TypeError, AttributeError) as error:
+        return {"schema": "operation-usage/v1", "usage": dict.fromkeys(USAGE_FIELDS),
+                "unknown": ["invalid_sidecar"], "error": str(error)}
+
+
 def collect_practice_feedback(run_dir):
     """Optional local sidecar; never infer usage or replace native acceptance."""
     from practice_feedback import analyze, load_record, summarize
@@ -235,6 +253,7 @@ def main():
         "timing_scope":{"wall_seconds":"Codex subprocess only",
                         "loop_wall_seconds":"local setup start through chosen evaluation completion (or worker completion without evaluation); excludes retirement and reporting"},
         "eval_command":ns.eval_command,"eval_exit_code":eval_code,"eval_wall_seconds":eval_wall,
+        "operation_usage":collect_operation_usage(run_dir),
         "usage":usage,"per_turn_usage":per_turn,"root_responses":root_responses,"counts":counts,
         "derived":{"fresh_input_tokens_floor":max(input_t-cached_t,0) if cache_known else None,
                    "cache_ratio":cached_t/input_t if cache_known and input_t else None},
