@@ -12,7 +12,7 @@ observations and perform dispatch through their existing authorized activities.
 python3 tools/control_runtime.py route --request examples/runtime-controls/route-request.json
 ```
 
-The Python interface is `select_route(request, observed=None)` in
+The Python interface is `select_route(request, observed=None, previous=None)` in
 `tools/route_runtime.py`. The standalone CLI also supports `--request`,
 `--observed` and `--previous`; the existing runtime CLI uses `--observation` for
 observed controls. Run it on initial selection, delegation, diagnosed retry,
@@ -24,40 +24,7 @@ cannot widen; data classification and other constraints cannot change. A ceiling
 cannot rise and cumulative spending cannot decrease. Changed authority or a
 changed continuation contract requires reconciliation through the native owner;
 this helper cannot authorize that change. No prior selection grants
-authority for a later call. Example request:
-
-```json
-{
-  "phase": "initial",
-  "sourceRevision": "immutable-source-revision",
-  "authorityRevision": "owner-revision-2",
-  "currentRevision": "owner-revision-2",
-  "nextCheck": "before native dispatch",
-  "constraints": {
-    "spendPools": ["included"],
-    "dataClasses": ["restricted"],
-    "maxSpend": "10",
-    "spent": "7",
-    "spendUnit": "credits"
-  },
-  "routes": [{
-    "id": "engineering",
-    "model": "authorized-model",
-    "effort": "medium",
-    "provider": "authorized-provider",
-    "harness": "authorized-harness",
-    "supported": {"model": true, "effort": true, "provider": true, "harness": true},
-    "authorized": true,
-    "authorityRevision": "owner-revision-2",
-    "available": true,
-    "spendPool": "included",
-    "dataClasses": ["restricted"],
-    "estimatedCharge": "2",
-    "spendUnit": "credits",
-    "priority": 0
-  }]
-}
-```
+authority for a later call. See the [runnable request](../../examples/runtime-controls/route-request.json) for the complete input.
 
 `routes` enumerates the complete owner-authorized combinations; do not construct a
 Cartesian product of separately allowed controls. Each route needs a unique id,

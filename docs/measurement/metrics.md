@@ -8,6 +8,8 @@ The governing comparison is **same required outcome, lower total resource use**.
 
 Do not optimize a single metric in isolation. A task that uses 30% fewer tokens but fails acceptance is not an efficiency improvement.
 
+For cross-provider comparisons, include retries and child work once, preserve missing telemetry, and report actual charges separately from estimates. [Operation accounting](../execution/runtime-economics.md#account-for-the-complete-operation)
+
 ## Outcome and complete-operation scorecard
 
 Select and report work against the required product outcome and its remaining gap. In the existing task or handoff, record the applicable observations separately, without a universal weighted score or new tracker:
