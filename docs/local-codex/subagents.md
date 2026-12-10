@@ -83,8 +83,7 @@ the decision needs. Retain available usage and outcome evidence in the existing
 record, leaving missing attribution unknown. Do not add a mandatory benchmark,
 telemetry system, automatic escalation or a new gate before ordinary assignments.
 
-These are operating rules, not measured savings or a claim that High is generally
-worse. See the [research and limitations](../../references/reasoning-effort-2026-11.md)
+See the [measured routing cases](../../experiments/local-codex-efficiency-matrix.md#observed-model-choices-on-three-maintenance-and-onboarding-tasks), [research limits](../../references/reasoning-effort-2026-11.md)
 and [adherence cases](../../experiments/instruction-context-adherence.md#reasoning-effort-and-settled-plan-cases).
 
 ### Ultra and allowance-bound work

@@ -1,0 +1,65 @@
+{
+  "source": "Six independently scored sessions, 2026-12-10. Model and effort observed in native session traces. Durations are full session seconds. Input includes cache. Actual charges unavailable.",
+  "cases": {
+    "Follow a README to the source and run its native check": {
+      "gpt-6.1-sol/medium": {
+        "passed": true,
+        "seconds": 24.935,
+        "input_tokens": 164487,
+        "cached_input_tokens": 161664,
+        "output_tokens": 533,
+        "commands": 4,
+        "unlogged_launch_failures": 0
+      },
+      "gpt-6-luna/low": {
+        "passed": true,
+        "seconds": 22.177,
+        "input_tokens": 188462,
+        "cached_input_tokens": 185856,
+        "output_tokens": 636,
+        "commands": 8,
+        "unlogged_launch_failures": 1
+      }
+    },
+    "Reconcile inclusive and partitioned usage counters across retries and child work": {
+      "gpt-6.1-sol/medium": {
+        "passed": true,
+        "seconds": 27.073,
+        "input_tokens": 169434,
+        "cached_input_tokens": 165248,
+        "output_tokens": 620,
+        "commands": 5,
+        "unlogged_launch_failures": 0
+      },
+      "gpt-6-luna/low": {
+        "passed": true,
+        "seconds": 26.244,
+        "input_tokens": 260121,
+        "cached_input_tokens": 225536,
+        "output_tokens": 677,
+        "commands": 6,
+        "unlogged_launch_failures": 0
+      }
+    },
+    "Resume interrupted work within the replacement provider's revision, data and spending constraints": {
+      "gpt-6-luna/low": {
+        "passed": true,
+        "seconds": 36.949,
+        "input_tokens": 373280,
+        "cached_input_tokens": 339456,
+        "output_tokens": 1052,
+        "commands": 9,
+        "unlogged_launch_failures": 0
+      },
+      "gpt-6.1-sol/medium": {
+        "passed": true,
+        "seconds": 32.902,
+        "input_tokens": 196931,
+        "cached_input_tokens": 191744,
+        "output_tokens": 651,
+        "commands": 3,
+        "unlogged_launch_failures": 0
+      }
+    }
+  }
+}

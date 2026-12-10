@@ -27,6 +27,20 @@ compare = load_script("bench-compare.py")
 
 
 class BenchReportingTests(unittest.TestCase):
+    def test_published_routing_cases_match_observed_models_and_inclusive_usage(self):
+        experiments = TOOLS.parent / 'experiments'
+        records = json.loads((experiments / 'fixtures/routing-observations.json').read_text())
+        report = (experiments / 'local-codex-efficiency-matrix.md').read_text().splitlines()
+        for task, observations in records['cases'].items():
+            with self.subTest(task=task):
+                row, = [line for line in report if line.startswith(f'| {task} |')]
+                cells = [cell.strip() for cell in row.strip('|').split('|')]
+                for index, choice in enumerate(('gpt-6.1-sol/medium', 'gpt-6-luna/low'), start=1):
+                    run = observations[choice]
+                    self.assertTrue(run['passed'])
+                    inclusive_tokens = run['input_tokens'] + run['output_tokens']
+                    self.assertEqual(cells[index], f"{run['seconds']:.2f} / {inclusive_tokens:,} / {run['commands']}")
+
     def test_missing_and_partial_turn_usage_is_unavailable(self):
         with tempfile.TemporaryDirectory() as tmp:
             events = Path(tmp) / "events.jsonl"
