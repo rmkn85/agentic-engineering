@@ -83,6 +83,25 @@ def git(cwd: Path, env: dict[str, str], *args: str) -> str:
         raise TrialFailure("source_identity_or_history_unavailable") from error
 
 
+def markdown_targets(text: str):
+    """Yield destinations from visible inline and reference-style Markdown links."""
+    visible = re.sub(r"(?ms)^( *`{3,}| *~{3,})[^\n]*\n.*?^\1[ \t]*$", "", text)
+    visible = re.sub(r"`[^`\n]*`", "", visible)
+    destination = r'(<[^>\n]+>|[^\s)]+)'
+    definition = re.compile(r'^ {0,3}\[([^\]\n]+)\]:[ \t]*' + destination + r'[^\n]*$', re.M)
+    def label(value):
+        return " ".join(value.casefold().split())
+    references = {label(key): target for key, target in definition.findall(visible)}
+    visible = definition.sub("", visible)
+    links = re.compile(r'(?<!!)\[([^\]\n]*)\](?:\([ \t]*' + destination
+                       + r"""(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'|\([^()\n]*\)))?[ \t]*\)|\[([^\]\n]*)\]|(?![\[(]))""")
+    for match in links.finditer(visible):
+        title, target, reference = match.groups()
+        target = target or references.get(label(reference or title))
+        if target:
+            yield target.strip("<>")
+
+
 def entry_route(root: Path, entry: str, source: str, command: list[str],
                 env: dict[str, str]) -> dict:
     """Check local tracked Markdown navigation, not model comprehension."""
@@ -104,18 +123,26 @@ def entry_route(root: Path, entry: str, source: str, command: list[str],
             reached_source = True
         if path.suffix.lower() != ".md":
             continue
-        text = path.read_text(encoding="utf-8")
-        command_documented |= shlex.join(command) in text
-        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+        text = re.sub(r"<!--.*?-->", "", path.read_text(encoding="utf-8"), flags=re.S)
+        # An exact example can be an inline code span, a command on its own
+        # line, or a short instruction. A longer target is a different check.
+        examples = re.findall(r"`([^`\n]+)`", text) + [
+            re.sub(r"^(?:run|execute)\s+", "", line.strip(), flags=re.I).removesuffix(".")
+            for line in text.splitlines()
+        ]
+        command_documented |= shlex.join(command) in examples
+        for target in markdown_targets(text):
             try:
                 target = urlsplit(target.strip("<>"))
             except ValueError:
                 continue
             if target.scheme or target.netloc or not target.path:
                 continue
-            linked = (path.parent / unquote(target.path)).resolve()
+            linked = path.parent / unquote(target.path)
+            if any(p.is_symlink() for p in [linked, *linked.parents] if p != root):
+                continue
             try:
-                pending.append(linked.relative_to(root).as_posix())
+                pending.append(linked.resolve().relative_to(root).as_posix())
             except ValueError:
                 continue
     if not reached_source or not command_documented:
@@ -125,7 +152,7 @@ def entry_route(root: Path, entry: str, source: str, command: list[str],
 
 
 def exercise(source: Path, command: list[str], output: Path, timeout: int,
-             entry: str = None, route_source: str = None) -> dict:
+             entry: str = None, route_source: str = None, cold_only: bool = False) -> dict:
     started = time.monotonic()
     receipt = {"schema": 1, "scope": "committed_source_native_check",
                "state": "failed", "command": command, "scenarios": [],
@@ -144,9 +171,11 @@ def exercise(source: Path, command: list[str], output: Path, timeout: int,
         # Refuse a misleading pass of HEAD while the requested edits are uncommitted.
         if git(source, env, "status", "--porcelain=v1", "--untracked-files=normal"):
             raise TrialFailure("source_has_uncommitted_work")
-        parent = git(source, env, "rev-parse", "--verify", "HEAD^")
+        parent = None if cold_only else git(source, env, "rev-parse", "--verify", "HEAD^")
         receipt["stale_base"] = parent
-        for scenario in ("cold", "stale"):
+        if cold_only:
+            receipt["limits"].append("stale_checkout_not_tested")
+        for scenario in (("cold",) if cold_only else ("cold", "stale")):
             row = {"name": scenario, "state": "failed"}
             receipt["scenarios"].append(row)
             clone = work / scenario
@@ -230,6 +259,8 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", default=".")
     parser.add_argument("--entry", choices=("README.md", "AGENTS.md"))
+    parser.add_argument("--cold-only", action="store_true",
+                        help="Exercise only a fresh checkout, including a repository's first commit")
     parser.add_argument("--route-source", help="Tracked source reachable through local Markdown links")
     parser.add_argument("--timeout", type=int, default=120, help="Seconds per command")
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -246,7 +277,7 @@ def main(argv=None) -> int:
                           "command": command, "scenarios": []}, sort_keys=True))
         return 1
     result = exercise(Path(args.source).resolve(), command, output, args.timeout,
-                      args.entry, args.route_source)
+                      args.entry, args.route_source, args.cold_only)
     result["evidence_directory"] = str(output)
     try:
         (output / "receipt.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")

@@ -84,6 +84,38 @@ class FreshTests(unittest.TestCase):
         with self.assertRaisesRegex(fresh.TrialFailure, "native_entry_route_missing"):
             fresh.entry_route(self.source, "README.md", "value.txt", ["make", "check"], self.env)
 
+    def test_entry_requires_visible_link_and_exact_command(self):
+        invalid = ("[source](value.txt)\nRun `make check-all`.",
+                   "<!-- [source](value.txt) -->\nRun `make check`.",
+                   "Example: `[source](value.txt)`\nRun `make check`.",
+                   "~~~md\n[source](value.txt)\n~~~\nRun `make check`.")
+        for entry in invalid:
+            with self.subTest(entry=entry):
+                (self.source / "README.md").write_text(entry)
+                self.git("add", "README.md")
+                with self.assertRaisesRegex(fresh.TrialFailure, "native_entry_route_missing"):
+                    fresh.entry_route(self.source, "README.md", "value.txt", ["make", "check"], self.env)
+
+    def test_entry_accepts_reference_links_titles_and_script_in_fence(self):
+        for link in ('[source](value.txt "the source")', '[source][id]\n\n[id]: <value.txt> "read"',
+                     '[source][]\n\n[Source]: value.txt', '[one label]\n\n[ONE   LABEL]: value.txt'):
+            with self.subTest(link=link):
+                (self.source / "README.md").write_text(link + "\n```sh\nmake check\n```\n")
+                self.git("add", "README.md")
+                row = fresh.entry_route(self.source, "README.md", "value.txt", ["make", "check"], self.env)
+                self.assertTrue(row["command_documented"])
+
+    def test_first_commit_can_request_an_explicit_cold_only_trial(self):
+        self.git("checkout", "--orphan", "initial")
+        (self.source / "README.md").write_text("[source](value.txt)\nRun `git status`.")
+        self.commit()
+        result = fresh.exercise(self.source, ["git", "status"], self.base, 10,
+                                "README.md", "value.txt", cold_only=True)
+        self.assertEqual(result["state"], "passed", result)
+        self.assertEqual([s["name"] for s in result["scenarios"]], ["cold"])
+        self.assertIsNone(result["stale_base"])
+        self.assertIn("stale_checkout_not_tested", result["limits"])
+
     def test_warm_home_dependency_is_exposed_not_inherited(self):
         home = self.base / "warm-home"
         home.mkdir()

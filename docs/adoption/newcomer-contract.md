@@ -17,6 +17,9 @@ cold/stale checkout must navigate tracked local Markdown links to that source,
 find the exact command in reached documentation, then execute that command.
 Navigation is mechanical evidence; ordinary agent/host application remains a
 separate trial. Repositories without Make use their existing native command.
+For an initial commit without a previous revision, pass `--cold-only`.
+Its receipt explicitly records that the stale checkout was untested. Run the
+ordinary two-checkout trial once the repository has a parent revision.
 
 For first adoption into an existing repository, begin read-only. Run the optional
 [inventory helper](../../tools/lifecycle_inventory.py) through the native entry
