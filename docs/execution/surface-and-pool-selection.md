@@ -12,11 +12,7 @@ These are related, but they are not the same decision. Using the same model thro
 
 ## Durable rule
 
-Choose the cheapest capable combination that preserves the required outcome and quality bar.
-
-Do not spend a scarce model or agentic allowance merely because it is available. Conversely, do not downgrade model quality or force work through an awkward surface solely to save quota when that creates retries, lost context, or lower-quality output.
-
-For concrete choices use the [named model and effort policy](../local-codex/subagents.md#named-model-and-effort-policy): tools/Luna for routine operations, maintenance and monitoring; Sol/Medium for sustained engineering; Astra/Medium or High for demanding creative/complex decisions. Ultra requires the current explicit exhaust-before-reset instruction and ends at observed exhaustion, reset or the owner deadline. Select executor, model/effort and useful agent count for the next outcome; a saved app selection is not this decision. The permitted pairs are instruction policy, not a missing native allowlist. API prices must not be presented as subscription-credit conversions.
+Choose the model and execution surface that match the technical work (`Neon` default for most work and refactoring, `Hydrogen` for trivial/I/O-intensive work, `Carbon` for dedicated complex reasoning; or [named Codex pairs](../local-codex/subagents.md#named-model-and-effort-policy)). **Treat a budget or quota limit strictly as an andon cord**: pause cleanly and wait for instructions when reached; never downgrade models or distort planning around budget caps.
 
 ## Route coupled synthesis separately from routine execution
 

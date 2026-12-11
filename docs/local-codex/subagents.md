@@ -8,24 +8,26 @@ The broader decision order—deterministic operation → cheapest capable worker
 
 ## Named model and effort policy
 
-Routing policy reviewed **2026-11-17**. Check the actual dispatch tool for the next assignment. Apply these defaults when supported. Preserve explicit owner selections on resume. If a default is unavailable, use an authorized capable predecessor at the same effort and identify the fallback. An unavailable mandatory model requires a decision. Keep working owners on their current task until a change would improve the remaining outcome.
+Routing policy reviewed **2026-12-11**. Check the dispatch tool for the next assignment and preserve explicit owner selections on resume. If a default is unavailable, use a capable predecessor at the same effort. Select strictly by work fit:
+
+- **Gemini 4 swarm roles:** `Neon` (`gemini-4-neon-*`) for most engineering, refactoring, and general implementation; `Hydrogen` (`gemini-4-hydrogen-*`) for trivial or I/O-intensive work (scans, formatting, log collection, mechanical edits); `Carbon` (`gemini-4-carbon-*`) for dedicated complex reasoning.
 
 | Assignment | Deliberate selection | Boundary |
 | --- | --- | --- |
-| Exact inventory, formatting, known tests, structured filtering | Deterministic tool | Keep short commands local; a bounded worker may supervise long/noisy runs for context isolation |
-| Usage monitoring, Git staging/committing/publishing, CI-log triage, routine extraction, small explicit edit or established-rubric check | `gpt-6-luna` / `low` when model supervision is needed | Use deterministic commands first; route a discovered substantive defect separately |
-| Focused implementation, tests against a clear contract, localized diagnosis or review needing judgment | `gpt-6-luna` / `medium` | Normal coding-worker starting point, including implementation against an accepted plan |
-| Same bounded problem requiring deeper edge-case reasoning or hypothesis checking | `gpt-6-luna` / `high` | State the particular reasoning need; do not raise effort for a large batch merely because it is large |
-| Bounded visual/browser review, synthesis, handoff writing or scoped fixes | `gpt-6.1-terra` / `low` or `medium` according to judgment needed | Ground claims in the actual artifact and authoritative facts; image interpretation does not prove motion, interaction or human acceptance; escalate coupled or unresolved decisions |
-| Sustained engineering, implementation across interfaces, or orchestration | `gpt-6.2-sol` / `medium` | Default for a new engineering assignment |
+| Exact inventory, formatting, known tests, structured filtering | Deterministic tool | Keep short commands local; a worker may isolate noisy runs |
+| Monitoring, Git staging/publishing, triage, mechanical edits, rubric checks | `gpt-6-luna` / `low` (or `Hydrogen`) | Use deterministic tools first; route defects separately |
+| Focused implementation, contract tests, localized diagnosis | `gpt-6-luna` / `medium` | Normal coding worker against an accepted plan |
+| Bounded problem with edge-case reasoning or hypothesis checks | `gpt-6-luna` / `high` | Name the reasoning bottleneck |
+| Visual/browser review, synthesis, handoff writing, scoped fixes | `gpt-6.1-terra` / `low` or `medium` | Ground claims in artifacts; frames do not prove motion/acceptance |
+| Sustained engineering, cross-interface work, orchestration, refactoring | `gpt-6.2-sol` / `medium` (or `Neon`) | Default for general engineering and refactoring |
 | Difficult debugging or consequential correctness review | `gpt-6.2-sol` / `high` | Identify the unresolved reasoning problem |
-| Hard architecture decisions, scientific interpretation or demanding visual design | `gpt-6.2-astra` / `medium`, or justified `high` | Return the decision and its evidence to the implementation owner |
+| Dedicated complex reasoning, coupled architecture, demanding visual design | `gpt-6.2-astra` / `medium` or `high` (or `Carbon`) | Return the decision and evidence to the implementation owner |
 
-Choose among the pairs above without a routine approval prompt. `xhigh|max` requires explicit scoped owner authorization. **Ultra requires a current explicit instruction to exhaust allowance before reset**, subject to the stop conditions below.
+`xhigh|max` needs scoped owner authorization. **Ultra** needs a current explicit exhaust-before-reset instruction.
 
-Terra's [official model guidance](https://learn.chatgpt.com/docs/models) and [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra), reviewed 2026-10-27, identify visual understanding, computer use and clear writing as intended strengths. This supports a scoped trial, not a claim that Terra is better at runtime engineering or cheaper per accepted task. Keep engineering ownership with Sol and routine extraction/monitoring with tools or Luna. Computer-use capability grants no additional permission; preserve each project's desktop and data boundaries. The API page lists image input, not native video input: sampled frames cannot establish continuous motion acceptance.
+Terra's [model guidance](https://learn.chatgpt.com/docs/models) and [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) (2026-10-27) highlight visual understanding, computer use and writing, not native video or stronger runtime coding. Keep engineering ownership with Sol/Neon and preserve desktop/data boundaries.
 
-When first-adoption uncertainty warrants a sample under the rule below, use a retained representative artifact and an evidence-grounded writing task with an existing rubric. Check factual accuracy, important omissions, uncertainty and unauthorized acceptance claims; retain elapsed time and available usage, with missing attribution marked unknown. Keep the trial bounded, review the result against its sources, and change routing if repair cost removes the benefit. Do not run a benchmark before every assignment or replace every saved default. Refresh affected active workers explicitly; a repository edit alone does not change their instructions or runtime settings.
+For first-adoption samples, verify facts, omissions, elapsed time and usage on a retained artifact; change routing if repair cost outweighs gains. Do not add mandatory pre-dispatch benchmarks, and refresh active workers explicitly after repository edits.
 
 ### Root responsibility and worker execution
 
@@ -94,15 +96,13 @@ Stop allowance-bound work on the **first observed** owner deadline, exhausted in
 
 Use native exhaustion/cancellation controls where available. Poll through deterministic tooling, with Luna/Low only when interpretation or supervision is necessary; never devote an Astra/Sol inference loop to watching counters. Bound the polling interval and account for in-flight work. This instruction is not a hard spending cap and cannot guarantee cancellation between observations. If the owner requires a hard cap the host cannot enforce, do not start that path.
 
+### Usage limits are an andon cord
+
+Treat any owner quota or budget limit strictly as a **simple andon cord**: when the limit is reached, abort or pause cleanly, preserve state, and wait for further instructions. **Never factor budget caps into planning or choose/downgrade a model tier because of a quota cap.** Selecting a weaker model for quota reasons creates rework and mishaps; pick the model strictly for the work (`Neon` for most work/refactoring, `Hydrogen` for trivial/I/O-intensive work, `Carbon` for dedicated complex reasoning), and stop cleanly if the cord pulls.
+
 ### Usage reasonableness checkpoints
 
-Use the native Codex usage API when exposed (`get_usage_limits` in the desktop app) from time to time during substantial work. Take a baseline when practical; revisit at meaningful progress/resource checkpoints, after unexpected retries, context growth or fan-out, and on resume when the last sample is stale. Do not turn this into an inference loop or a mandatory call per operation. Tools or Luna/Low collect a compact snapshot; the coordinator assesses it alongside the work. Use the existing task/steering record, not a second tracker.
-
-Compare depletion and elapsed time in the **same allowance window** with the rough expected work, accepted progress and remaining plan. Check the reset horizon and current authorization. Use the API's named limit buckets where available, keep overlapping/legacy views distinct, and treat absent values as unavailable. One snapshot cannot establish a depletion rate. Resets break simple subtraction; coarse, delayed or unchanged counters do not prove that work is free. There is no universal percentage, polling cadence, target burn rate or requirement to use spare allowance.
-
-If depletion is unexpectedly fast, check actual model/effort selections, retained input, retries, duplicated investigation, review and concurrent agents against the forecast. Also consider other account activity, shared pools, reporting lag and possible platform/accounting faults; the API reports shared account limits, not task-level attribution. Correlate native usage/evidence where available and keep the cause unknown when unsupported. Do not diagnose waste or a vendor fault from a percentage alone, or spend a large probe merely to investigate spending.
-
-Steer within authority: remove waste, reduce concurrency, route the next phase down, slow down, or stop costly work while reconciling an unexplained anomaly. Preserve acceptance and unfinished state. If acceleration would be useful, explain its expected benefit, extra resource use, uncertainty and reset horizon, then obtain owner approval **before materially increasing the spending pace**, unless that acceleration is already explicitly authorized in scope. A nearby reset is a reason to discuss the tradeoff, never automatic permission for fan-out, higher effort, Ultra or paid credits. These qualitative reviews supplement the owner's hard stop conditions; they do not create a new fixed budget or override one.
+Use native usage inspection when exposed during long runs to spot runaway loops, retries, duplicate reads or polling (`read_board` vs `swarm_wait`). Do not turn monitoring into an inference loop, extrapolate task attribution from shared pool percentages, or downgrade capable workers to chase a cap; eliminate actual waste (polling, unbatched commands, unclear contracts) and pause at explicit owner limits.
 
 ### Explicit owner exception: designated co-developer
 
