@@ -8,51 +8,27 @@ Use the [specification contract](../specifications/README.md) from the first mea
 
 ## Lifecycle entry by repository state
 
-Use one existing README or AGENTS route to the owned source and its native
-verification command. A small fresh repository needs no new manifest, scaffold,
-size gate or global tier map. Put the route in its existing entry and prove one
-useful change through it. The optional [fresh trial helper](../../tools/check-fresh.py)
-accepts `--entry README.md --route-source tools/check.py -- make check`: each
-cold/stale checkout must navigate tracked local Markdown links to that source,
-find the exact command in reached documentation, then execute that command.
-Navigation is mechanical evidence; ordinary agent/host application remains a
-separate trial. Repositories without Make use their existing native command.
-For an initial commit without a previous revision, pass `--cold-only`.
-Its receipt explicitly records that the stale checkout was untested. Run the
-ordinary two-checkout trial once the repository has a parent revision.
+Use one existing README or AGENTS route to owned source and its native check. Small fresh repositories need no new manifest, scaffold, size gate or tier map; prove one useful change through the existing entry. The optional [fresh trial helper](../../tools/check-fresh.py) (`--entry README.md --route-source tools/check.py -- make check`) verifies cold/stale checkouts navigate tracked Markdown links to that source, locate the exact command in reached docs, and run it (mechanical navigation only; host application is a separate trial). Repositories without Make use their native command. On an initial commit without a parent revision, `--cold-only` records that stale checkout was untested until a parent exists.
 
-For first adoption into an existing repository, begin read-only. Run the optional
-[inventory helper](../../tools/lifecycle_inventory.py) through the native entry
-(`make adoption-inventory` in this repository). It reports every tracked path,
-working bytes, missing files and dirty work. Declare consumers and proposed
-cleanup paths when inspecting a specific adoption, for example:
+For first adoption into an existing repository, begin read-only via the optional [inventory helper](../../tools/lifecycle_inventory.py) (`make adoption-inventory` here), reporting tracked paths, working bytes, missing files and dirty work. Declare consumers and cleanup candidates explicitly:
 
 ```sh
 python3 tools/lifecycle_inventory.py --consumer library-client --consumer-path tests/test_client.py --candidate scratch/old --active scratch/current --pinned scratch/retained
 ```
 
-Consumer names are owner declarations, not proven dependency discovery. Optional
-`--consumer-path` checks that an owner-selected consumer/test/evidence path is
-tracked and available without symlink escape, recording its current digest;
-missing paths fail. It does not execute or certify that evidence. Reconcile
-them with native imports, package boundaries, documentation links and consumer
-checks before changing a shared contract. A missing declaration leaves consumer
-coverage unknown. Preview candidates are explicit proposals, never deletion
-instructions. Tracked files, dirty/untracked work, symlink paths and overlaps with
-declared active/pinned resources are protected. Git cannot discover ignored jobs
-or pins: supply them from their maintained producer before reviewing cleanup.
-Anything else still needs its owner, purpose, completion and retention decision;
-use the [resource lifecycle](../execution/resource-lifecycle.md) and the existing
-producer's guarded retirement path. The helper never deletes, writes an adoption
-manifest or contacts upstream. Working bytes do not measure Git history or
-allocated disk space.
+Consumer names are owner declarations, not dependency discovery; missing declarations leave coverage unknown. Optional `--consumer-path` verifies tracked availability without symlink escape and records its digest (without executing or certifying it); reconcile declarations against native imports, package boundaries, links and consumer checks before changing shared contracts. Preview candidates are proposals, never deletion authority. Tracked, dirty/untracked, symlinked and declared active/pinned paths stay protected; supply ignored jobs/pins from their maintained producer, and govern retirement through the [resource lifecycle](../execution/resource-lifecycle.md) and guarded producer paths. The helper never deletes, writes manifests or contacts upstream; working bytes exclude Git history and allocated disk blocks.
 
-During maintenance, use touched paths and observed drift to select the smallest
-relevant native source/consumer checks. Reuse unchanged valid evidence; rerun
-checks whose source, contract, consumer, interpreter or environment inputs changed.
-Escalate to the existing integration check for changes spanning those boundaries.
-Keep stronger local obligations and unfinished work. No periodic whole-repository
-conversion follows from adoption.
+During maintenance, select the smallest native source/consumer checks for touched paths and observed drift, reusing valid evidence until relevant inputs change and escalating at integration boundaries. Preserve stronger local obligations and unfinished work; no periodic whole-repository conversion follows.
+
+### Configuration-driven ownership across lifecycle states
+
+Keep authored domain choices out of reusable mechanisms, binding local commands in each repository's guide:
+
+- **Fresh project:** declare the editable-versus-mechanism ownership boundary upfront with one native rejecting example.
+- **First adoption:** inventory embedded constants, literal identity checks and inline rules, migrating confirmed authored choices through an ordinary consumer.
+- **Ongoing maintenance:** recheck affected producers, readers, schemas, and AST/dependency guards when authored structures or boundaries change.
+
+Every authored change must name: (1) owner, (2) editable source, (3) admission path, (4) ordinary consumer, and (5) independent rejecting proof before completion. Lock cross-boundary contracts upfront, run single-pass gate checks, and keep commits per-component owner.
 
 ## Boundary and prerequisite
 

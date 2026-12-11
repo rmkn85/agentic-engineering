@@ -8,36 +8,13 @@ replacement backlog. Simple tasks can retain their existing adequate route.
 
 ## Smallest complete installation
 
-1. Keep the canonical task in its existing owner. Add the versioned
-   [outcome-control extension](../execution/outcome-control.md) and declare required
-   controlled tasks in the native frontier policy. Bind goal meaning, acceptance,
-   rights, claim applicability and WIP policy before assigning the work. Protect
-   that owner policy through the existing review/permission boundary.
-2. Use the [native activities](../../tools/README.md#outcome-control-activities)
-   at start/resume, before the affected write, before integration and before
-   completion. Check actual paths and capability observations, not a remembered
-   grant. Reconcile the canonical task through its existing atomic writer or the
-   supplied compare-and-swap reference route. Do not place a successful check in
-   one command and an unrelated unchecked write in another.
-3. Have the actual native producer report the exact claim/scenario, source and
-   loaded identity, positive completion, substantive verdict, errors and relevant
-   conditions. Retain immutable hashed receipts outside the source identity they
-   attest. The claim validator cannot turn a forged receipt into truth or measure
-   human taste. Protect the producer and use an independent oracle.
-4. Feed process observations through the [runtime controls](../execution/runtime-controls.md).
-   The owning host dispatches a decision only on their meaningful-change output
-   or a declared stall/heartbeat condition. Reconcile the previous decision's
-   observed effect before admitting another substantial batch. Continue useful
-   recovery/reduction when an admission limit is reached; do not silently renew
-   limits or remove acceptance.
-5. Preserve consistent checkpoints outside disposable execution state. Retire
-   only exact owned, inactive resources after readback verification. Restore into
-   a fresh owned destination, then recheck current authorization. Git worktrees
-   use their native Git producer; generic scratch deletion must not replace it.
-6. Put task validation and the affected negative controls in the repository's
-   normal CI/finish route. A required controlled task must fail if its extension
-   or validator disappears. Review adoption through an ordinary worker task,
-   including stale context and negative evidence, rather than only loading files.
+1. Keep canonical tasks in their existing owner with the versioned [outcome-control extension](../execution/outcome-control.md), declaring required controlled tasks in native frontier policy. Bind goal meaning, acceptance, rights, claim applicability and WIP policy before assignment behind the review/permission boundary.
+2. Run the [native activities](../../tools/README.md#outcome-control-activities) at start/resume, before affected writes, integration and completion against actual paths and capability observations, reconciling canonical tasks atomically rather than splitting checks from unchecked writes.
+3. Have the protected native producer report exact claim/scenario, source and loaded identity, positive completion, substantive verdict, errors and conditions into immutable hashed receipts outside attested source, checked by an independent oracle.
+4. Route process observations through [runtime controls](../execution/runtime-controls.md), dispatching host decisions only on meaningful change or declared stall/heartbeat and reconciling prior observed effects before new substantial batches (continuing reduction/recovery at admission limits without silently renewing limits or dropping acceptance).
+5. Keep consistent checkpoints outside disposable state; retire only exact owned, inactive resources after readback verification (using native Git producers for worktrees), and restore into fresh owned destinations before rechecking authorization.
+6. Enforce task validation and negative controls in normal CI/finish routes so missing required extensions or validators fail, verifying adoption via ordinary worker tasks with stale context and negative evidence.
+7. Bind configuration-driven ownership checks via local native commands: fresh projects declare the ownership boundary and one native rejecting example; first adoption inventories embedded constants/rules and migrates through an ordinary consumer; ongoing maintenance rechecks producers, readers, schemas, and AST/dependency guards. Require authored completion claims to name (1) owner, (2) editable source, (3) admission path, (4) ordinary consumer, and (5) independent rejecting proof. Lock cross-boundary contracts upfront, run single-pass gate checks, and keep commits per-component owner.
 
 In this repository, `make check` runs the mechanism regressions and
 `make control-trial` exercises the maintained command routes together. The cold

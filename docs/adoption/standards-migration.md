@@ -18,30 +18,25 @@ A request to adopt newer engineering guidance authorizes the bounded guidance in
 
 ## New work
 
-Read the local entry and approved profile. Identify purpose, relevant consumers, trust boundaries, state/effects and the existing delivery route. Use [precise technical language](../specifications/technical-language.md) and the smallest adequate requirement/mechanism/check record. For a small task this can live in the existing issue or test.
+Read the local entry and approved profile. Identify purpose, consumers, trust boundaries, state/effects and the existing delivery route. Use [precise technical language](../specifications/technical-language.md) and the smallest adequate requirement/mechanism/check record (an issue or test suffices for small tasks).
 
-Reuse native components, formatter, type checker, tests, CI and diagnostics. Add only missing checks that protect a real obligation. Establish expected behavior before implementation; include the consequential failure or boundary case. Ship and validate a coherent slice rather than treating documentation volume as progress. Resolve material uncertainty using the [specification contract](../specifications/README.md#resolve-uncertainty-without-inventing-requirements).
+Reuse native components, formatter, type checker, tests, CI and diagnostics; add only checks protecting real obligations. Establish expected behavior and consequential failure/boundary cases before coding. For fresh projects or components, declare the configuration-driven ownership boundary upfront with one native rejecting example in the normal check command, and require every authored change to name: (1) owner, (2) editable source, (3) admission path, (4) ordinary consumer, and (5) independent rejecting proof before completion. Lock cross-boundary contracts upfront, run single-pass gate checks, and keep commits per-component owner. Ship a validated slice rather than documentation volume, resolving uncertainty via the [specification contract](../specifications/README.md#resolve-uncertainty-without-inventing-requirements).
 
 ## Existing and active work
 
 ### 1. Preserve identity and owned work
 
-Start first adoption with the [read-only lifecycle inventory](newcomer-contract.md#lifecycle-entry-by-repository-state):
-tracked source, known consumers, dirty/active/pinned resources and an explicit
-cleanup preview. An empty consumer declaration is unknown coverage. Preserve
-tracked content and unfinished work; any retirement uses the owner's maintained
-producer after its retention decision. For a fresh small repository, bind its
-existing entry to source and verification without importing unused scaffolds.
+Start first adoption with the [read-only lifecycle inventory](newcomer-contract.md#lifecycle-entry-by-repository-state): tracked source, declared consumers (empty means unknown coverage), dirty/active/pinned resources and cleanup preview. Preserve tracked content and unfinished work; retire only through the owner's maintained producer after retention review. Bind fresh small repositories directly to source and verification without unused scaffolds.
 
-Record the current task, source revision, dirty-state qualification, active checks and next action in the existing continuation record. Preserve unrelated edits and coordinate with other writers. Use the project's authorized checkpoint/commit route; do not blindly commit other agents' work or sensitive files. A checkpoint is not permission to reset, clean, delete, force-push or switch branches.
+Record current task, source revision, dirty state, active checks and next action in the continuation record. Preserve unrelated edits, coordinate concurrent writers, and use authorized checkpoints without committing others' work or sensitive files, or resetting, cleaning, force-pushing or switching branches.
 
-Read the approved upstream revision through an authorized checkout or connector. Record the exact commit used. A request to use latest means resolve the upstream head now and pin the reviewed snapshot, not trust a stale checkout or continually move the target during implementation. Keep stricter applicable local/product rules; reconcile contradictions rather than silently choosing the easier rule.
+Read the approved upstream revision via an authorized checkout or connector and pin that exact commit ("latest" resolves once now, never a moving target). Keep stricter local/product rules and reconcile contradictions explicitly.
 
 ### 2. Compare three sources
 
-Compare the previously adopted guidance, the newly reviewed guidance and current local adaptations. When the previous snapshot is unknown, say so and use the actual local instructions as the migration baseline. Do not invent provenance or overwrite local changes with an upstream copy.
+Compare prior adopted guidance, newly reviewed guidance and local adaptations; if prior provenance is unknown, state that and use current local instructions as baseline without overwriting adaptations.
 
-Then compare desired behavior against current code and tests on the affected path. Characterization tests capture observed behavior; they do not make a known bug authoritative. Preserve legitimate compatibility until a change is explicitly accepted. Distinguish a new requirement from clearer wording of an existing one.
+Compare desired behavior against current code and tests on affected paths. On first adoption of configuration-driven ownership, inventory embedded constants, identity checks and inline rules, migrating confirmed authored choices through an ordinary consumer. Characterization tests record observed behavior without making bugs authoritative; preserve accepted compatibility and distinguish new requirements from wording clarifications.
 
 ### 3. Classify and bound the delta
 
@@ -81,7 +76,7 @@ Record source revision, local mapping/adaptations, actual results and remaining 
 
 ## Maintenance and rollback
 
-Review touched source and consumer drift with the scoped native checks selected at adoption. Reuse evidence until its relevant inputs change; broaden at the existing integration boundary.
+Review touched source and consumer drift with the scoped native checks selected at adoption. During ongoing maintenance, recheck affected producers, readers, schemas, and AST/dependency guards before completion. Reuse evidence until its relevant inputs change; broaden at the existing integration boundary.
 
 Review the profile when affected behavior changes, an incident exposes a gap, required tooling/standards change, or the owner requests an upgrade. Reuse valid checks and stable local copies between those triggers. Do not fail a build merely because upstream released another commit.
 
