@@ -12,7 +12,7 @@ These are related, but they are not the same decision. Using the same model thro
 
 ## Durable rule
 
-Choose the model and execution surface that match the technical work (`Neon` default for most work and refactoring, `Hydrogen` for trivial/I/O-intensive work, `Carbon` for dedicated complex reasoning; or [named Codex pairs](../local-codex/subagents.md#named-model-and-effort-policy)). **Treat a budget or quota limit strictly as an andon cord**: pause cleanly and wait for instructions when reached; never downgrade models or distort planning around budget caps.
+Choose the model and execution surface that match the technical work (see the [named model and effort policy](../local-codex/subagents.md#named-model-and-effort-policy)). **Treat a budget or quota limit strictly as an andon cord**: pause cleanly and wait for instructions when reached; never downgrade models or distort planning around budget caps.
 
 ## Route coupled synthesis separately from routine execution
 

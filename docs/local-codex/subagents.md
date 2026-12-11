@@ -10,22 +10,20 @@ The broader decision order—deterministic operation → cheapest capable worker
 
 Routing policy reviewed **2026-12-11**. Check the dispatch tool for the next assignment and preserve explicit owner selections on resume. If a default is unavailable, use a capable predecessor at the same effort. Select strictly by work fit:
 
-- **Gemini 4 swarm roles:** `Neon` (`gemini-4-neon-*`) for most engineering, refactoring, and general implementation; `Hydrogen` (`gemini-4-hydrogen-*`) for trivial or I/O-intensive work (scans, formatting, log collection, mechanical edits); `Carbon` (`gemini-4-carbon-*`) for dedicated complex reasoning.
-
 | Assignment | Deliberate selection | Boundary |
 | --- | --- | --- |
 | Exact inventory, formatting, known tests, structured filtering | Deterministic tool | Keep short commands local; a worker may isolate noisy runs |
-| Monitoring, Git staging/publishing, triage, mechanical edits, rubric checks | `gpt-6-luna` / `low` (or `Hydrogen`) | Use deterministic tools first; route defects separately |
+| Monitoring, Git staging/publishing, triage, mechanical edits, rubric checks | `gpt-6-luna` / `low` | Use deterministic tools first; route defects separately |
 | Focused implementation, contract tests, localized diagnosis | `gpt-6-luna` / `medium` | Normal coding worker against an accepted plan |
 | Bounded problem with edge-case reasoning or hypothesis checks | `gpt-6-luna` / `high` | Name the reasoning bottleneck |
 | Visual/browser review, synthesis, handoff writing, scoped fixes | `gpt-6.1-terra` / `low` or `medium` | Ground claims in artifacts; frames do not prove motion/acceptance |
-| Sustained engineering, cross-interface work, orchestration, refactoring | `gpt-6.2-sol` / `medium` (or `Neon`) | Default for general engineering and refactoring |
+| Sustained engineering, cross-interface work, orchestration, refactoring | `gpt-6.2-sol` / `medium` | Default for general engineering and refactoring |
 | Difficult debugging or consequential correctness review | `gpt-6.2-sol` / `high` | Identify the unresolved reasoning problem |
-| Dedicated complex reasoning, coupled architecture, demanding visual design | `gpt-6.2-astra` / `medium` or `high` (or `Carbon`) | Return the decision and evidence to the implementation owner |
+| Dedicated complex reasoning, coupled architecture, demanding visual design | `gpt-6.2-astra` / `medium` or `high` | Return the decision and evidence to the implementation owner |
 
 `xhigh|max` needs scoped owner authorization. **Ultra** needs a current explicit exhaust-before-reset instruction.
 
-Terra's [model guidance](https://learn.chatgpt.com/docs/models) and [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) (2026-10-27) highlight visual understanding, computer use and writing, not native video or stronger runtime coding. Keep engineering ownership with Sol/Neon and preserve desktop/data boundaries.
+Terra's [model guidance](https://learn.chatgpt.com/docs/models) and [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) (2026-10-27) highlight visual understanding, computer use and writing, not native video or stronger runtime coding. Keep engineering ownership with Sol and preserve desktop/data boundaries.
 
 For first-adoption samples, verify facts, omissions, elapsed time and usage on a retained artifact; change routing if repair cost outweighs gains. Do not add mandatory pre-dispatch benchmarks, and refresh active workers explicitly after repository edits.
 
@@ -98,7 +96,7 @@ Use native exhaustion/cancellation controls where available. Poll through determ
 
 ### Usage limits are an andon cord
 
-Treat any owner quota or budget limit strictly as a **simple andon cord**: when the limit is reached, abort or pause cleanly, preserve state, and wait for further instructions. **Never factor budget caps into planning or choose/downgrade a model tier because of a quota cap.** Selecting a weaker model for quota reasons creates rework and mishaps; pick the model strictly for the work (`Neon` for most work/refactoring, `Hydrogen` for trivial/I/O-intensive work, `Carbon` for dedicated complex reasoning), and stop cleanly if the cord pulls.
+Treat any owner quota or budget limit strictly as a **simple andon cord**: when the limit is reached, abort or pause cleanly, preserve state, and wait for further instructions. **Never factor budget caps into planning or choose/downgrade a model tier because of a quota cap.** Selecting a weaker model for quota reasons creates rework and mishaps; pick the model strictly for the work and stop cleanly if the cord pulls.
 
 ### Usage reasonableness checkpoints
 
