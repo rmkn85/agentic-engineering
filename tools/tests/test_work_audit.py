@@ -191,6 +191,40 @@ class WorkAuditTests(unittest.TestCase):
         self.write(".agent/audit.json", json.dumps({"tasks_command": ["bd", "delete", "bd-1"]}))
         self.assertIn("ignored tasks_command", " ".join(self.report()["notes"]))
 
+    def test_work_tasks_directory_loads_and_ignores_foreign_refs(self):
+        self.commit("work/tasks/T-1.json", json.dumps({"id": "T-1", "title": "Base", "status": "done", "depends": []}), "chore: t1")
+        self.commit("work/tasks/T-2.json", json.dumps({
+            "id": "T-2", "title": "Wait", "status": "blocked", "depends": ["T-1", "org/other#EXT-1"],
+        }), "chore: t2")
+        self.commit("work/tasks/T-3.json", json.dumps({
+            "id": "T-3", "title": "Child", "status": "planned", "depends": ["MISSING-1", "org/other#EXT-2"],
+        }), "chore: t3")
+        problem = self.finding(self.report(), "tasks")["problem"]
+        self.assertIn("T-2 is blocked only by finished T-1", problem)
+        self.assertIn("T-3 depends on missing MISSING-1", problem)
+        self.assertNotIn("org/other#EXT-", problem)
+
+    def test_github_issues_and_unsafe_gh_commands(self):
+        rows = [
+            {"number": 12, "title": "First issue", "state": "OPEN", "updatedAt": "2099-01-01T00:00:00Z", "labels": [{"name": "in-progress"}]},
+            {"number": 13, "title": "First  issue!", "state": "OPEN", "updatedAt": "2099-01-01T00:00:00Z", "labels": ["blocked"]},
+            {"number": 11, "title": "Closed issue", "state": "CLOSED", "updatedAt": "2020-01-01T00:00:00Z", "labels": []},
+        ]
+        bin_dir = self.root / ".fakebin"
+        bin_dir.mkdir()
+        (bin_dir / "gh").write_text("#!%s\nimport json\nprint(json.dumps(%r))\n" % (sys.executable, rows))
+        (bin_dir / "gh").chmod(0o755)
+        self.write(".agent/audit.json", json.dumps({"tasks_command": ["gh", "issue", "list", "--json", "number,title,state,updatedAt,labels"]}))
+        env = dict(os.environ, PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+        result = subprocess.run([sys.executable, str(TOOL), "--root", str(self.root), "--json"],
+                                capture_output=True, text=True, check=True, env=env)
+        problem = self.finding(json.loads(result.stdout), "tasks")["problem"]
+        self.assertIn("duplicate open tasks #12, #13", problem)
+
+        for unsafe in (["gh", "issue", "close", "12"], ["gh", "api", "graphql"], ["gh", "issue", "list", "--web"]):
+            self.write(".agent/audit.json", json.dumps({"tasks_command": unsafe}))
+            self.assertIn("ignored tasks_command", " ".join(self.report()["notes"]), unsafe)
+
     def test_code_named_handoff_is_never_a_handoff_to_delete(self):
         self.commit("src/handoff.py", "def handoff():\n    return 1\n", "feat: handoff api")
         self.commit("tests/test_handoff.py", "def test_handoff():\n    assert True\n", "test: handoff")

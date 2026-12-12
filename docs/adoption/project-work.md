@@ -1,6 +1,6 @@
 # One repository task contract
 
-Use this opt-in contract when adopting shared task views. Repository-owned records remain authoritative; the tool adds no registry, queue, activation policy or write API. Preserve stronger project qualification rules and existing extensions during [incremental migration](standards-migration.md). A task marked done does not establish release acceptance.
+Use this opt-in contract when adopting Git-backed `work/tasks/*.json` task views. Repositories using Beads (`.beads/`), GitHub Issues, or other Git-tracked task files keep their own tracker and can use tracker-agnostic `tools/work_resume.py` and `tools/work_audit.py`. Repository-owned records remain authoritative; the tool adds no registry, queue, activation policy or write API. Preserve stronger project qualification rules and existing extensions during [incremental migration](standards-migration.md). A task marked done does not establish release acceptance.
 
 ## Canonical layout
 

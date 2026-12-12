@@ -23,12 +23,15 @@ with the action that fixes it. Findings follow where agent work breaks
 - harness:      no machine-readable list of activities agents may run
 - code:         product files or functions too large to change safely
 
-Tasks are read from .beads/issues.jsonl, backlog.json or tasks.json, the file
-named in .agent/audit.json ({"tasks": "path/to/tasks.json"}), or the output of
-a tracker query named there ({"tasks_command": ["bd", "list", "--json"]}). The
-audit runs only known read-only tracker queries (bd list, ready, show, export);
-it ignores any other command, because a repository could otherwise make this
-read-only audit execute code.
+Tasks are read from .beads/issues.jsonl, work/tasks/*.json, backlog.json, or
+tasks.json, the file or directory named in .agent/audit.json
+({"tasks": "path/to/tasks.json"}), or the output of a tracker query named there
+({"tasks_command": ["bd", "list", "--json"]} or
+{"tasks_command": ["gh", "issue", "list", "--json", "number,title,state,updatedAt,labels"]}).
+The audit runs only known read-only tracker queries (bd list/ready/show/export,
+gh issue list/view/status, gh project item-list without --web/-w); it ignores any
+other command, because a repository could otherwise make this read-only audit
+execute code.
 
 Each session does the FOCUS line, so the list is worked through over time.
 Cleanup commits count as records or process: when they start to dominate,
@@ -85,7 +88,16 @@ INSTRUCTION_FILE = re.compile(
     r"clinerules|codex/prompts)/.*\.(md|mdc|txt)$", re.I)
 INSTRUCTION_FILES = 8    # more instruction files than this means agents read scattered, competing text
 DUPLICATES = 5           # sentences repeated across instruction files before it is a finding
-READ_ONLY_TRACKERS = {"bd": {"list", "ready", "show", "export"}}
+READ_ONLY_TRACKER_PREFIXES = (
+    ("bd", "list"),
+    ("bd", "ready"),
+    ("bd", "show"),
+    ("bd", "export"),
+    ("gh", "issue", "list"),
+    ("gh", "issue", "view"),
+    ("gh", "issue", "status"),
+    ("gh", "project", "item-list"),
+)
 CLOSED = {"done", "closed", "completed", "complete", "resolved", "cancelled", "canceled", "wontfix", "merged",
           "duplicate", "superseded", "obsolete"}
 STALE_DAYS = 14          # an in-progress claim older than this is stale
@@ -346,53 +358,157 @@ NOTES: list[str] = []
 
 def read_only_tracker(command) -> bool:
     """A configured tracker command runs only if it is a known read-only query; repositories are untrusted."""
-    if not (isinstance(command, list) and len(command) >= 2 and all(isinstance(part, str) for part in command)):
+    if not (isinstance(command, list) and len(command) >= 2 and all(isinstance(part, str) and part for part in command)):
         return False
-    allowed = READ_ONLY_TRACKERS.get(Path(command[0]).name if "/" not in command[0] else "")
-    return bool(allowed) and command[1] in allowed
+    if "/" in command[0] or "\\" in command[0]:
+        return False
+    exe = Path(command[0]).name
+    if exe == "gh" and any(arg in ("--web", "-w") or arg.startswith("--web=") for arg in command[1:]):
+        return False
+    tokens = tuple([exe, *command[1:]])
+    return any(tokens[:len(prefix)] == prefix for prefix in READ_ONLY_TRACKER_PREFIXES)
+
+
+def _extract_labels(raw_labels) -> list[str]:
+    if not isinstance(raw_labels, list):
+        return []
+    labels = []
+    for item in raw_labels:
+        if isinstance(item, dict) and isinstance(item.get("name"), str) and item["name"].strip():
+            labels.append(item["name"].strip())
+        elif isinstance(item, str) and item.strip():
+            labels.append(item.strip())
+    return labels
+
+
+def normalize_task_rows(rows) -> list[dict]:
+    """Normalize task objects from Git task JSON/YAML-style dicts, Beads, or GitHub CLI JSON."""
+    if not isinstance(rows, list):
+        return []
+    tasks = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        content = row.get("content") if isinstance(row.get("content"), dict) else None
+        raw_id = row.get("id")
+        if "number" in row and ("id" not in row or str(raw_id or "").startswith(("I_", "PR_"))):
+            task_id = f"#{row['number']}"
+        elif content and "number" in content and ("id" not in row or str(raw_id or "").startswith("PVTI_")):
+            task_id = f"#{content['number']}"
+        elif "id" in row:
+            task_id = str(row["id"])
+        else:
+            continue
+
+        labels = _extract_labels(row.get("labels"))
+        raw_status = row.get("status")
+        if raw_status is None and "state" in row:
+            raw_status = row.get("state")
+        status = str(raw_status or "open").strip().lower()
+        if status == "in progress":
+            status = "in-progress"
+        if status == "open" and labels:
+            normalized_labels = {lbl.lower().replace("_", "-").replace(" ", "-") for lbl in labels}
+            if "in-progress" in normalized_labels or "doing" in normalized_labels:
+                status = "in-progress"
+            elif "blocked" in normalized_labels:
+                status = "blocked"
+
+        deps = []
+        seen_deps = set()
+        for field in (row.get("depends"), row.get("blocked_by")):
+            items = [field] if isinstance(field, (str, int)) and not isinstance(field, bool) else field if isinstance(field, list) else []
+            for dep in items:
+                dep_id = str(dep) if dep is not None and not isinstance(dep, (dict, list, bool)) else ""
+                if dep_id and dep_id not in seen_deps:
+                    seen_deps.add(dep_id)
+                    deps.append(dep_id)
+        dependencies = row.get("dependencies")
+        for dep in dependencies if isinstance(dependencies, list) else []:
+            if isinstance(dep, dict) and dep.get("type", "blocks") in ("blocks", "blocked-by", "blocked_by"):
+                val = dep.get("depends_on_id") or dep.get("id")
+                dep_id = str(val) if val else ""
+            elif isinstance(dep, str):
+                dep_id = dep
+            else:
+                dep_id = ""
+            if dep_id and dep_id not in seen_deps:
+                seen_deps.add(dep_id)
+                deps.append(dep_id)
+
+        current = row.get("current") if isinstance(row.get("current"), dict) else {}
+        tasks.append({
+            "id": task_id,
+            "title": str(row.get("title") or (content.get("title") if content else "") or ""),
+            "status": status,
+            "updated": row.get("updatedAt") or row.get("updated_at") or row.get("updated") or row.get("modified"),
+            "deps": deps,
+            "labels": labels,
+            "summary": str(current.get("summary") or row.get("summary") or ""),
+            "next_action": str(current.get("nextAction") or row.get("next_action") or row.get("nextAction") or ""),
+            "url": str(row.get("url") or (content.get("url") if content else "") or ""),
+        })
+    return tasks
+
+
+def _parse_task_text(text: str) -> list:
+    try:
+        data = json.loads(text)
+    except ValueError:
+        try:
+            return [json.loads(line) for line in text.splitlines() if line.strip()]
+        except ValueError:
+            return []
+    if isinstance(data, dict):
+        for key in ("tasks", "issues", "items"):
+            if key in data:
+                return data[key] if isinstance(data[key], list) else []
+        if "id" in data or "number" in data:
+            return [data]
+        return []
+    return data if isinstance(data, list) else []
 
 
 def load_tasks(root: Path, cfg: dict) -> list[dict]:
-    """Tasks from a configured command or file, Beads issues.jsonl, or a backlog/tasks JSON file."""
+    """Tasks from a configured command/path, Beads issues.jsonl, work/tasks/*.json, or backlog/tasks JSON."""
     sources = []
     command = cfg.get("tasks_command")
     if command is not None and not read_only_tracker(command):
-        NOTES.append(f"ignored tasks_command {command!r}: only read-only tracker queries run "
-                     f"({', '.join(f'{k} {sorted(v)}' for k, v in READ_ONLY_TRACKERS.items())})")
+        allowed = ", ".join(" ".join(p) for p in READ_ONLY_TRACKER_PREFIXES)
+        NOTES.append(f"ignored tasks_command {command!r}: only read-only tracker queries run ({allowed})")
     elif command:
         try:
             result = subprocess.run(command, cwd=root, capture_output=True, text=True, timeout=60, check=False)
-            sources.append(result.stdout if result.returncode == 0 else "")
+            if result.returncode == 0 and result.stdout.strip():
+                sources.append(result.stdout)
         except (OSError, subprocess.TimeoutExpired):
             pass
+
     candidates = [cfg["tasks"]] if isinstance(cfg.get("tasks"), str) else []
-    candidates += [".beads/issues.jsonl", "backlog.json", "tasks.json"]
-    sources += [(root / rel).read_text(encoding="utf-8", errors="replace") for rel in candidates if (root / rel).is_file()]
-    for text in sources:
+    candidates += [".beads/issues.jsonl", "work/tasks", "backlog.json", "tasks.json"]
+    resolved_root = root.resolve()
+    for rel in candidates:
+        if not rel or rel.startswith("/"):
+            continue
+        target = root / rel
         try:
-            data = json.loads(text)
-            rows = data.get("tasks", data.get("issues", [])) if isinstance(data, dict) else data
-        except ValueError:
-            try:
-                rows = [json.loads(line) for line in text.splitlines() if line.strip()]
-            except ValueError:
-                continue
-        tasks = []
-        for row in rows if isinstance(rows, list) else []:
-            if not isinstance(row, dict) or "id" not in row:
-                continue
-            raw = row.get("blocked_by") or []
-            deps = [raw] if isinstance(raw, (str, int)) else list(raw) if isinstance(raw, list) else []
-            dependencies = row.get("dependencies")
-            for dep in dependencies if isinstance(dependencies, list) else []:
-                if isinstance(dep, dict) and dep.get("type", "blocks") in ("blocks", "blocked-by", "blocked_by"):
-                    deps.append(dep.get("depends_on_id") or dep.get("id"))
-                elif isinstance(dep, str):
-                    deps.append(dep)
-            tasks.append({"id": str(row["id"]), "title": str(row.get("title", "")),
-                          "status": str(row.get("status", "open")).lower(),
-                          "updated": row.get("updated_at") or row.get("updated") or row.get("modified"),
-                          "deps": [str(d) for d in deps if d]})
+            target_resolved = target.resolve()
+        except OSError:
+            continue
+        if resolved_root not in target_resolved.parents and target_resolved != resolved_root:
+            continue
+        if target.is_dir():
+            raw_rows = []
+            for json_file in sorted(target.glob("*.json")):
+                if json_file.is_file() and not json_file.is_symlink():
+                    raw_rows.extend(_parse_task_text(json_file.read_text(encoding="utf-8", errors="replace")))
+            if raw_rows:
+                sources.append(json.dumps(raw_rows))
+        elif target.is_file() and not target.is_symlink():
+            sources.append(target.read_text(encoding="utf-8", errors="replace"))
+
+    for text in sources:
+        tasks = normalize_task_rows(_parse_task_text(text))
         if tasks:
             return tasks
     return []
@@ -407,12 +523,13 @@ def task_problems(tasks: list[dict], now: float | None = None) -> list[str]:
     for t in tasks:
         if t["status"] in CLOSED:
             continue
-        missing = [d for d in t["deps"] if d not in by_id]
-        finished = [d for d in t["deps"] if d in by_id and by_id[d]["status"] in CLOSED]
+        local_deps = [d for d in t["deps"] if not ("/" in d and "#" in d)]
+        missing = [d for d in local_deps if d not in by_id]
+        finished = [d for d in local_deps if d in by_id and by_id[d]["status"] in CLOSED]
         if missing:
             problems.append(f"{t['id']} depends on missing {', '.join(missing)} (fix: remove "
                             f"{', '.join(missing)} from its blockers)")
-        if t["status"] == "blocked" and t["deps"] and len(finished) == len(t["deps"]):
+        if t["status"] == "blocked" and local_deps and len(finished) == len(local_deps):
             problems.append(f"{t['id']} is blocked only by finished {', '.join(finished)} (fix: set it to ready)")
         if t["status"] in ("in_progress", "in-progress", "doing", "active") and isinstance(t["updated"], str):
             try:

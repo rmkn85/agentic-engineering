@@ -417,9 +417,15 @@ The activity starts an owned native stdio process group, initializes MCP, lists 
 
 Initialization/list/first-call deadlines are 90/15/65 seconds; the second call allows 5 seconds after the same bounded startup. Cleanup terminates the complete owned process group, including descendants, with bounded forced teardown. Raw stderr and protocol artifacts stay in an owned private workspace cache directory with mode0600 files. The command prints only bounded status/phase/hash/error-class metadata and artifact paths, never provider error text, config contents or env values. Required network/npm writes outside a read-only sandbox belong to this single reviewed parameterized activity; do not replace it with an ad-hoc escalated script. An unconfigured or drifted target is refused. Offline tests cover real fixture MCP messages, cold shared hits, launch/drift rejection, redaction and suppression of the second trial when offline evidence is missing.
 
-## Canonical project work
+## Tracker-agnostic work resume and audit
 
-[`project_work.py`](project_work.py) validates repository-owned tasks, builds a
+[`work_resume.py`](work_resume.py) prints a compact, bounded cold-start or post-compaction resume view across Git-managed tasks (`work/tasks/*.json`, `backlog.json`, `tasks.json`, or full `project_work.py`), Beads (`.beads/issues.jsonl` or read-only `bd`), and GitHub Issues/Projects (read-only `gh`). Auto-detection stays offline unless `.agent/audit.json` explicitly configures a read-only `tasks_command`; pass `--tracker github|beads|git-json|project-work` to force a backend.
+
+[`work_audit.py`](work_audit.py) inspects Git history, instruction bloat, stale links, and open tasks across Beads, Git-tracked JSON tasks, and read-only `bd`/`gh` queries.
+
+## Canonical project work (optional Git-file format)
+
+[`project_work.py`](project_work.py) validates repository-owned `work/tasks/*.json` + `work/frontier.json` tasks, builds a
 deterministic `work/NOW.md`, lists/shows concise task views, and serves a read-only
 loopback aggregate without external dependencies. See the [contract, adoption
 route and router template](../docs/adoption/project-work.md).
