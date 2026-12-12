@@ -86,3 +86,12 @@ class FootprintTests(unittest.TestCase):
             staged.write_text('staged copy\n')
         found = {p.relative_to(self.root).as_posix() for p in footprint.iter_files(self.root)}
         self.assertEqual(found, self.expected)
+
+    def test_runtime_and_data_dirs_are_ignored(self):
+        for directory in ('.service', '.tmp', '.uv-cache', 'Data'):
+            self.assertIn(directory, footprint.IGNORED_DIRS)
+            runtime_file = self.root / directory / 'nested/AGENTS.md'
+            runtime_file.parent.mkdir(parents=True, exist_ok=True)
+            runtime_file.write_text('runtime copy\n')
+        found = {p.relative_to(self.root).as_posix() for p in footprint.iter_files(self.root)}
+        self.assertEqual(found, self.expected)
