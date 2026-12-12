@@ -6,6 +6,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 from datetime import datetime
@@ -375,6 +376,220 @@ def now_markdown(state, repo):
     return '\n'.join(lines).rstrip('\n') + '\n'
 
 
+def _git_output(root, *args):
+    try:
+        return subprocess.run(
+            ['git', '--no-replace-objects', '-C', str(root), *args],
+            capture_output=True, text=True, timeout=5, check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+
+
+def _git_state(root):
+    probe = _git_output(root, 'rev-parse', '--is-inside-work-tree')
+    if probe is None or probe.returncode != 0 or probe.stdout.strip() != 'true':
+        return {'available': False, 'branch': None, 'head': None,
+                'modified': 0, 'untracked': 0, 'worktreeCount': 0, 'linkedWorktrees': []}
+    branch_proc = _git_output(root, 'symbolic-ref', '--quiet', '--short', 'HEAD')
+    branch = branch_proc.stdout.strip() if branch_proc and branch_proc.returncode == 0 else 'HEAD'
+    head_proc = _git_output(root, 'log', '-1', '--format=%h %s')
+    head = head_proc.stdout.strip() if head_proc and head_proc.returncode == 0 else None
+    status_proc = _git_output(root, 'status', '--porcelain=v1')
+    modified = 0
+    untracked = 0
+    if status_proc and status_proc.returncode == 0:
+        for line in status_proc.stdout.splitlines():
+            if not line:
+                continue
+            if line.startswith('??'):
+                untracked += 1
+            else:
+                modified += 1
+    wt_proc = _git_output(root, 'worktree', 'list', '--porcelain')
+    worktrees = []
+    if wt_proc and wt_proc.returncode == 0:
+        current = {}
+        for line in wt_proc.stdout.splitlines() + ['']:
+            if not line.strip():
+                if current.get('path'):
+                    worktrees.append(current)
+                current = {}
+            elif line.startswith('worktree '):
+                current['path'] = line[9:]
+            elif line.startswith('branch '):
+                current['branch'] = line[7:].removeprefix('refs/heads/')
+            elif line == 'detached':
+                current['branch'] = 'detached'
+    resolved_root = Path(root).resolve()
+    linked = []
+    for wt in worktrees:
+        try:
+            wt_resolved = Path(wt['path']).resolve()
+        except OSError:
+            continue
+        if wt_resolved != resolved_root:
+            linked.append({'dir': wt_resolved.name, 'branch': wt.get('branch') or 'detached'})
+    return {'available': True, 'branch': branch, 'head': head,
+            'modified': modified, 'untracked': untracked,
+            'worktreeCount': len(worktrees) or 1, 'linkedWorktrees': linked}
+
+
+def _now_fresh(state, repo):
+    target = repo['root'] / 'work/NOW.md'
+    return target.is_file() and target.read_bytes() == now_markdown(state, repo).encode('utf-8')
+
+
+def _blocker_label(blocker):
+    if isinstance(blocker, str):
+        return blocker
+    return str(blocker.get('observed') or blocker.get('nextAction') or blocker.get('id') or 'open blocker')
+
+
+def resume_payload(state, target_root, max_tasks=12):
+    max_tasks = max(1, int(max_tasks))
+    target_resolved = Path(target_root).resolve()
+    repos = []
+    for repo in state['repositories']:
+        if repo['root'] != target_resolved and repo['frontier'].get('lifecycle', 'active') == 'retired':
+            continue
+        lanes_by_id = {}
+        first_pos = {}
+        for lane in ('product', 'maintenance', 'parallel'):
+            refs = repo['frontier'].get(lane, [])
+            for position, ref in enumerate(refs if isinstance(refs, list) else [], 1):
+                if reference(ref) and '#' not in ref:
+                    lanes_by_id.setdefault(ref, []).append(f'{lane}#{position}')
+                    first_pos.setdefault(ref, position)
+        active_entries = []
+        for task_id, entry in repo['tasks'].items():
+            if entry['record']['status'] in ('in-progress', 'blocked'):
+                active_entries.append((not entry['queued'], first_pos.get(task_id, 10 ** 9), task_id, entry))
+        active_entries.sort()
+        active = []
+        for _, _, task_id, entry in active_entries[:max_tasks]:
+            raw = entry['record']
+            active_blk = active_blockers(raw['current']['blockers'])
+            unsat = [f"{d['reference']} ({d['state']})" for d in entry['dependencies'] if d['state'] != 'satisfied']
+            item = {
+                'id': raw['id'],
+                'title': raw['title'],
+                'status': raw['status'],
+                'queued': entry['queued'],
+                'updatedAt': raw.get('updatedAt'),
+                'outcome': raw['outcome'],
+                'summary': raw['current']['summary'],
+                'nextAction': raw['current']['nextAction'],
+                'activeBlockers': len(active_blk),
+                'firstBlocker': _blocker_label(active_blk[0]) if active_blk else None,
+                'unsatisfiedDependencies': unsat,
+                'acceptanceCount': len(raw['acceptance']),
+            }
+            if isinstance(raw.get('reproduction'), str) and raw['reproduction'].strip():
+                item['reproduction'] = raw['reproduction'].strip()
+            active.append(item)
+
+        seen_planned = set()
+        planned_entries = []
+        for lane in ('product', 'maintenance', 'parallel'):
+            refs = repo['frontier'].get(lane, [])
+            for ref in refs if isinstance(refs, list) else []:
+                if not reference(ref) or '#' in ref or ref in seen_planned:
+                    continue
+                entry = repo['tasks'].get(ref)
+                if entry and entry['record']['status'] == 'planned':
+                    seen_planned.add(ref)
+                    planned_entries.append((ref, entry))
+        remaining = max(0, max_tasks - len(active))
+        next_items = []
+        for task_id, entry in planned_entries[:remaining]:
+            raw = entry['record']
+            active_blk = active_blockers(raw['current']['blockers'])
+            waiting_on = ([f'blocker: {_blocker_label(active_blk[0])}'] if active_blk else []) + [
+                f"{d['reference']} ({d['state']})" for d in entry['dependencies'] if d['state'] != 'satisfied'
+            ]
+            next_items.append({
+                'id': raw['id'],
+                'title': raw['title'],
+                'lanes': lanes_by_id.get(task_id, []),
+                'ready': entry['ready'],
+                'waitingOn': waiting_on,
+                'nextAction': raw['current']['nextAction'],
+            })
+
+        repos.append({
+            'repository': repo['name'],
+            'root': str(repo['root']),
+            'mode': repo['frontier'].get('mode'),
+            'lifecycle': repo['frontier'].get('lifecycle', 'active'),
+            'objective': repo['frontier'].get('objective', ''),
+            'git': _git_state(repo['root']),
+            'nowFresh': _now_fresh(state, repo),
+            'active': active,
+            'totalActive': len(active_entries),
+            'next': next_items,
+            'totalNext': len(planned_entries),
+            'errors': repo['errors'],
+            'warnings': repo['warnings'],
+        })
+    return {'identity': state['identity'], 'repositories': repos}
+
+
+def format_resume(payload):
+    def clean(value):
+        return re.sub(r'\s+', ' ', str(value)).strip()
+    out = []
+    for index, repo in enumerate(payload['repositories']):
+        if index:
+            out.append('')
+        git = repo['git']
+        if git['available']:
+            git_text = f"branch={clean(git['branch'])} head={clean(git['head'] or 'unborn')} dirty={git['modified']}m/{git['untracked']}u worktrees={git['worktreeCount']}"
+            if git['linkedWorktrees']:
+                linked = ', '.join(f"{w['branch']}@{w['dir']}" for w in git['linkedWorktrees'])
+                git_text += f' linked=[{linked}]'
+        else:
+            git_text = 'git=unavailable'
+        now_label = 'current' if repo['nowFresh'] else 'STALE'
+        out.append(f"{repo['repository']} | {git_text} now={now_label}")
+        out.append(f"Objective: {clean(repo['objective'])} (mode={repo['mode']}; lifecycle={repo['lifecycle']})")
+        out.append('Active:')
+        if not repo['active']:
+            out.append('  none')
+        else:
+            for item in repo['active']:
+                suffix = '' if item['queued'] else ' (outside queue)'
+                updated = f" updated={item['updatedAt']}" if item.get('updatedAt') else ''
+                out.append(f"  {item['id']} [{item['status']}{updated}]{suffix} {clean(item['title'])}")
+                out.append(f"    Summary: {clean(item['summary'])}")
+                out.append(f"    Next: {clean(item['nextAction'])}")
+                if item['activeBlockers']:
+                    out.append(f"    Blockers ({item['activeBlockers']}): {clean(item['firstBlocker'])}")
+                if item['unsatisfiedDependencies']:
+                    out.append(f"    Waiting: {', '.join(item['unsatisfiedDependencies'])}")
+                if item.get('reproduction'):
+                    out.append(f"    Repro: {clean(item['reproduction'])}")
+                out.append(f"    Inspect: python3 tools/work.py show {item['id']}")
+            if repo['totalActive'] > len(repo['active']):
+                out.append(f"  ... {repo['totalActive'] - len(repo['active'])} more active task(s)")
+        out.append('Queue:')
+        if not repo['next']:
+            out.append('  none')
+        else:
+            for item in repo['next']:
+                tag = 'ready' if item['ready'] else ('waiting: ' + ', '.join(item['waitingOn']) if item['waitingOn'] else 'not ready')
+                out.append(f"  {','.join(item['lanes'])} {item['id']} [{tag}] {clean(item['title'])}")
+            if repo['totalNext'] > len(repo['next']):
+                out.append(f"  ... {repo['totalNext'] - len(repo['next'])} more queued task(s)")
+        if repo['errors'] or repo['warnings'] or not repo['nowFresh']:
+            out.append('Issues:')
+            if not repo['nowFresh']:
+                out.append('  - work/NOW.md is stale or missing (run python3 tools/work.py build)')
+            for message in repo['errors'] + repo['warnings']:
+                out.append('  - ' + clean(message))
+    return '\n'.join(out)
+
+
 HTML = r'''<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project work</title><style>
 :root{font:16px system-ui,sans-serif;color:#152438;background:#f3f6fa}body{max-width:1320px;margin:0 auto;padding:24px}h1{margin-bottom:4px}p{line-height:1.5}.sub{color:#43546a}.filters{display:flex;flex-wrap:wrap;gap:16px;margin:24px 0}label{display:grid;gap:6px}input,select,button{font:inherit;padding:10px;border:1px solid #52647b;border-radius:5px;background:white;color:#152438}button{cursor:pointer;text-align:left}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #005fcc;outline-offset:3px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}section{min-width:0}h2{font-size:1.2rem}article{background:white;padding:16px;margin-bottom:12px;border:1px solid #c4cedb;border-radius:6px;overflow-wrap:anywhere}article button{font-weight:650;border:0;padding:0;line-height:1.5;text-decoration:underline}article p{margin:8px 0}.badge{font-size:.88rem;color:#43546a}.issue{border-left:4px solid #a33c00;padding-left:12px}#detail{margin:24px 0;background:white;border:2px solid #52647b;padding:20px;overflow-wrap:anywhere}pre{white-space:pre-wrap;font:inherit}#pager{display:flex;gap:12px;margin:20px 0}a{color:#0055aa}small{line-height:1.5} @media(max-width:450px){body{padding:14px}.filters>*{width:100%}}
@@ -462,11 +677,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, default=Path('.'), help='repository root (default: current directory)')
     commands = parser.add_subparsers(dest='command', required=True)
-    for command in ('validate', 'build', 'list', 'show'):
+    for command in ('validate', 'build', 'list', 'show', 'resume'):
         sub = commands.add_parser(command)
         sub.add_argument('--root', type=Path, default=argparse.SUPPRESS, help='repository root')
         sub.add_argument('--workspace', type=Path, help='resolve cross-repository references in immediate Git projects')
-        if command in ('list', 'show'):
+        if command in ('list', 'show', 'resume'):
             sub.add_argument('--json', action='store_true')
         if command == 'build':
             sub.add_argument('--check', action='store_true', help='read-only check that generated NOW.md is current')
@@ -477,6 +692,8 @@ def main(argv=None):
             sub.add_argument('--offset', type=int, default=0)
         if command == 'show':
             sub.add_argument('id')
+        if command == 'resume':
+            sub.add_argument('--max-tasks', type=int, default=12, help='maximum active + queued tasks to display per repository')
     serve = commands.add_parser('serve')
     serve.add_argument('--workspace', type=Path, required=True)
     serve.add_argument('--repo', type=Path, action='append', default=[], help='explicit additional repository (including retired repositories)')
@@ -521,6 +738,10 @@ def main(argv=None):
                     os.unlink(temporary)
         print('work/NOW.md current')
         return 0
+    if args.command == 'resume':
+        payload = resume_payload(state, args.root, max_tasks=args.max_tasks)
+        print(json.dumps(payload, indent=2, ensure_ascii=False) if args.json else format_resume(payload))
+        return int(any(bool(r['errors']) for r in payload['repositories']))
     if args.command == 'show':
         payload = task_detail(state, repo['name'], args.id)
         if payload is None:

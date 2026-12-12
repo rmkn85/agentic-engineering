@@ -327,6 +327,85 @@ class ProjectWorkTests(unittest.TestCase):
         self.assertEqual(len(page['tasks']), 100)
         self.assertEqual(len(self.get(base + '/api/overview?scope=all&offset=100')['tasks']), 9)
 
+    def test_resume_standalone_and_workspace_readiness(self):
+        active = task('RUN-001', 'in-progress')
+        active['history'] = ['PRIVATE-HISTORY-ENTRY']
+        active['reproduction'] = 'Run focused suite'
+        active['current']['blockers'] = [
+            {'id': 'B1', 'disposition': 'resolved', 'observed': 'Old issue'},
+            {'id': 'B2', 'disposition': 'open', 'observed': 'Needs fixture'},
+        ]
+        queued_ready = task('RUN-002', 'planned')
+        queued_blocked = task('RUN-003', 'planned', ['sample/two#RUN-001'])
+        self.write_task(active)
+        self.write_task(queued_ready)
+        self.write_task(queued_blocked)
+        frontier = json.loads((self.root / 'work/frontier.json').read_text())
+        frontier['product'] = ['RUN-001', 'RUN-002', 'RUN-003']
+        (self.root / 'work/frontier.json').write_text(json.dumps(frontier))
+
+        # Standalone resume sees only self.root and flags missing NOW.md as STALE.
+        standalone = subprocess.run(
+            [sys.executable, str(TOOL), '--root', str(self.root), 'resume'],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertIn('sample/one | git=unavailable now=STALE', standalone)
+        self.assertIn('RUN-001 [in-progress]', standalone)
+        self.assertIn('Blockers (1): Needs fixture', standalone)
+        self.assertIn('Repro: Run focused suite', standalone)
+        self.assertIn('RUN-002 [ready]', standalone)
+        self.assertIn('RUN-003 [waiting: sample/two#RUN-001 (unavailable)]', standalone)
+        self.assertNotIn('PRIVATE-HISTORY-ENTRY', standalone)
+        self.assertNotIn('sample/two |', standalone)
+
+        # Build NOW.md and verify standalone nowFresh becomes True, then workspace resume resolves sibling repo readiness.
+        subprocess.run([sys.executable, str(TOOL), '--root', str(self.root), 'build'],
+                       capture_output=True, text=True, check=True)
+        standalone_fresh = json.loads(subprocess.run(
+            [sys.executable, str(TOOL), 'resume', '--root', str(self.root), '--json'],
+            capture_output=True, text=True, check=True,
+        ).stdout)
+        self.assertTrue(standalone_fresh['repositories'][0]['nowFresh'])
+        two = self.repository('two', 'sample/two')
+        self.write_task(task('RUN-001', 'done'), two)
+        subprocess.run([sys.executable, str(TOOL), 'build', '--root', str(self.root), '--workspace', str(self.workspace)],
+                       capture_output=True, text=True, check=True)
+        retired = self.repository('old', 'sample/old', 'retired')
+        ws_json = subprocess.run(
+            [sys.executable, str(TOOL), 'resume', '--root', str(self.root), '--workspace', str(self.workspace), '--json'],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        payload = json.loads(ws_json)
+        self.assertEqual([r['repository'] for r in payload['repositories']], ['sample/one', 'sample/two'])
+        one_row = payload['repositories'][0]
+        self.assertTrue(one_row['nowFresh'])
+        self.assertEqual([q['id'] for q in one_row['next']], ['RUN-002', 'RUN-003'])
+        self.assertTrue(all(q['ready'] for q in one_row['next']))
+        self.assertNotIn('PRIVATE-HISTORY-ENTRY', ws_json)
+        self.assertTrue(retired.exists())
+
+    def test_resume_reports_real_git_state_and_bounds_max_tasks(self):
+        for idx in range(2, 8):
+            self.write_task(task(f'RUN-{idx:03d}', 'planned'))
+        frontier = json.loads((self.root / 'work/frontier.json').read_text())
+        frontier['product'] = [f'RUN-{idx:03d}' for idx in range(1, 8)]
+        (self.root / 'work/frontier.json').write_text(json.dumps(frontier))
+        subprocess.run(['git', '-C', str(self.root), 'init', '-b', 'main'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.email', 'test@example.com'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.root), 'config', 'user.name', 'Tester'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.root), 'add', '.'], check=True, capture_output=True)
+        subprocess.run(['git', '-C', str(self.root), 'commit', '-m', 'Initial commit'], check=True, capture_output=True)
+        (self.root / 'scratch.txt').write_text('dirty\n')
+
+        out = subprocess.run(
+            [sys.executable, str(TOOL), 'resume', '--root', str(self.root), '--max-tasks', '3'],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        self.assertIn('branch=main', out)
+        self.assertIn('dirty=0m/1u', out)
+        self.assertIn('worktrees=1', out)
+        self.assertIn('... 4 more queued task(s)', out)
+
 
 if __name__ == '__main__':
     unittest.main()

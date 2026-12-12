@@ -77,3 +77,12 @@ class FootprintTests(unittest.TestCase):
                      if p.is_file() and not any(part in footprint.IGNORED_DIRS for part in p.relative_to(self.root).parts)
                      and footprint.classify(p,self.root) is not None}
         self.assertEqual(found, incumbent)
+
+    def test_staged_and_worktree_artifact_dirs_are_ignored(self):
+        for directory in ('.development', '.verification', '.worktrees', '.godot'):
+            self.assertIn(directory, footprint.IGNORED_DIRS)
+            staged = self.root / directory / 'sub/AGENTS.md'
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            staged.write_text('staged copy\n')
+        found = {p.relative_to(self.root).as_posix() for p in footprint.iter_files(self.root)}
+        self.assertEqual(found, self.expected)
