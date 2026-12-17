@@ -34,7 +34,8 @@ Keep one maintained procedure and a short route to it. Use these layers:
 | --- | --- |
 | Host configuration / global instructions | A short trigger to use the available skill; no checkout-specific paths or full protocol |
 | Workspace instructions | The actual workspace-relative skill path and what to do if the optional checkout is absent |
-| [`efficient-execution`](../../skills/efficient-execution/SKILL.md) | Executor choice, worker return contract, evidence inspection and phase-boundary notes |
+| [`efficient-execution`](../../skills/efficient-execution/SKILL.md) | Single-agent task procedure: proof, search, tools, output, validation |
+| [`orchestrating-workers`](../../skills/orchestrating-workers/SKILL.md) | Executor choice, worker return contract, evidence inspection and phase-boundary notes |
 | [`steering-delivery`](../../skills/steering-delivery/SKILL.md) | Checkpoint direction, authorized plan changes, task/commit decision rationale and observed effect |
 | Linked operational documentation | Examples, exceptions and rationale, loaded when needed |
 

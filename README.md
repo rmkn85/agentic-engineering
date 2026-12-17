@@ -4,6 +4,14 @@ Practical, measurable techniques for accomplishing the **same agentic engineerin
 
 This repository does **not** decide what product should be built, set product priorities, or grant scope and permission changes. The task, intended result, and quality bar are inputs. It guides efficient execution and technical delivery steering within that contract: the coordinator may revise the implementation approach, sequencing, decomposition and forecasts, but not silently change the requested outcome.
 
+## Use it in your project
+
+1. **Claude Code plugin.** `/plugin marketplace add rmkn85/agentic-engineering`, then `/plugin install agentic-engineering@agentic-engineering`. The skills in [`skills/`](skills/README.md) load on demand by their descriptions.
+2. **Any other agent.** Clone this repository beside your project and point the agent at `skills/efficient-execution/SKILL.md`; see [portable skill routing](docs/adoption/overlays.md#portable-skill-routing). Keep the whole checkout: the skills link into `docs/` and call `tools/`.
+3. **Tools alone.** `tools/quiet-run -- <test command>` keeps noisy output on disk and prints one line; `tools/observation-recall.py` reads slices of that log. Both need only Bash, Python 3.9+ and no packages.
+
+Start with [`efficient-execution`](skills/efficient-execution/SKILL.md) (one page). Add the [entry template](templates/AGENTS.md) only when you want the finish gate and work audit in your repository.
+
 ## Optimization invariant
 
 A claimed improvement is useful only if it preserves the required outcome and quality:

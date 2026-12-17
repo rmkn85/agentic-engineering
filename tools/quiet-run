@@ -18,15 +18,23 @@ print(digest.hexdigest())
 PY
 }
 
+usage="usage: quiet-run -- command [args...]
+Runs the command, keeps its full output in \$QUIET_RUN_LOG_DIR (default .agent-cache/logs),
+prints one PASS/FAIL line with log paths, and exits with the command's code.
+QUIET_RUN_INLINE_FAILURE=1 also prints the last \$QUIET_RUN_TAIL_LINES (default 80) lines on failure."
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
+  echo "$usage"
+  exit 0
+fi
 if [[ "${1:-}" == "--" ]]; then shift; fi
 if [[ $# -eq 0 ]]; then
-  echo "usage: quiet-run -- command [args...]" >&2
+  echo "$usage" >&2
   exit 64
 fi
 
 mkdir -p "$LOG_DIR"
 stamp="$(date -u +%Y%m%dT%H%M%SZ)"
-base="$(printf '%s' "$(basename "$1")" | tr -cs 'A-Za-z0-9._-' '_')"
+base="$(printf '%s' "$(basename -- "$1")" | tr -cs 'A-Za-z0-9._-' '_' | cut -c1-60)"
 bundle_id="${stamp}-${base}-$$"
 bundle="$LOG_DIR/$bundle_id"
 mkdir -p "$bundle"

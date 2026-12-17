@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `efficient-execution` is now a one-page, vendor-neutral procedure for any
+  engineering task. Its delegation, model/effort, worker-lifetime, dispatch and
+  usage steps moved unchanged to the new `orchestrating-workers` skill. The
+  repository is installable as a Claude Code plugin (`.claude-plugin/`), and
+  `quiet-run --help` prints usage instead of running `--help` as a command.
+
 - `make hygiene` rejects worktrees older than 24 hours or beyond the cap of
   three, and omits fresh worktrees within limits. Use short branches in the main
   checkout. Reserve worktrees for colliding concurrent writers and land changes

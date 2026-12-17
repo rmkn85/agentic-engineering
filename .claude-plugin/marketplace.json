@@ -1,0 +1,11 @@
+{
+  "name": "agentic-engineering",
+  "owner": {"name": "agentic-engineering maintainers"},
+  "plugins": [
+    {
+      "name": "agentic-engineering",
+      "source": "./",
+      "description": "On-demand skills for efficient engineering work."
+    }
+  ]
+}

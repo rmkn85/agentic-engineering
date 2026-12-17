@@ -95,7 +95,7 @@ See [instruction/context adherence experiments](../../experiments/instruction-co
 | Efficiency control-plane decision order | [`../principles/efficiency-control-plane.md`](../principles/efficiency-control-plane.md) |
 | Prompt-prefix/cache stability | [`../local-codex/prefix-stability.md`](../local-codex/prefix-stability.md) |
 | Context, prompt, `AGENTS.md`, skills, instruction placement | [`../local-codex/prompts-skills-agents.md`](../local-codex/prompts-skills-agents.md) and [`../principles/context-economics.md`](../principles/context-economics.md) |
-| Any worker launch/reuse; named model/effort choices, API versus Codex, budgets, fan-out | [`../../skills/efficient-execution/SKILL.md`](../../skills/efficient-execution/SKILL.md) and [`../local-codex/subagents.md`](../local-codex/subagents.md) |
+| Any worker launch/reuse; named model/effort choices, API versus Codex, budgets, fan-out | [`../../skills/orchestrating-workers/SKILL.md`](../../skills/orchestrating-workers/SKILL.md) and [`../local-codex/subagents.md`](../local-codex/subagents.md) |
 | Benchmarks and resource comparisons | [`../local-codex/benchmarking.md`](../local-codex/benchmarking.md) |
 | Exact local tooling and quiet outputs | [`../local-codex/tooling.md`](../local-codex/tooling.md) |
 | Rereads, reuse, and invalidation | [`../execution/read-once-write-once.md`](../execution/read-once-write-once.md) and [`../execution/caching-and-prefetching.md`](../execution/caching-and-prefetching.md) |
