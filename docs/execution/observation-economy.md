@@ -181,3 +181,14 @@ acceptance_result
 ```
 
 A good observation layer reduces recurring model-visible evidence without degrading later exact recall or task acceptance.
+
+## Deterministic observation tools
+
+Use deterministic scripts in [the tool suite](../../tools/README.md) before broad directory scans, full-file reads, or unparsed log dumps:
+
+- `symbol_index.py`: incremental SQLite index for symbols, environment reads, and Makefile targets.
+- `telemetry_bin.py`: SHA-256-verified float32 `ATB1` telemetry with local percentile/regression verdicts.
+- `compact_probe.py`: compact directory/media checks and regex-verified command logs compatible with `observation-recall.py`.
+- `usage_audit.py`: offline transcript scanner reporting six observation-waste metrics.
+
+Do not substitute compact summaries for exact source verification when diagnosing a failure.

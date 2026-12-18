@@ -203,6 +203,49 @@ python3 tools/repo-index.py --repo . --output .agent-cache/repo-index.jsonl
 
 This is intentionally a tier-0 inventory. Prefer universal-ctags/LSP/SCIP/language-native metadata for richer symbol or dependency queries.
 
+## `symbol_index.py`
+
+Maintain an incremental SQLite index at `<repo>/.agent-cache/symbol-index.sqlite` keyed by `git ls-files -s` blob SHA (with `(mtime_ns, size)` fallback for dirty tracked files) across `.py` (`ast`), `.gd`, `.mjs`/`.js`/`.ts`, `.sh`, and `Makefile`/`*.mk`. Unchanged files are never re-parsed.
+
+```bash
+python3 tools/symbol_index.py build --repo .
+python3 tools/symbol_index.py find --repo . QueryName --kind func --limit 25
+python3 tools/symbol_index.py outline --repo . path/to/file.py
+python3 tools/symbol_index.py env --repo . [filter]
+python3 tools/symbol_index.py targets --repo . [filter]
+```
+
+## `telemetry_bin.py`
+
+Encode numeric telemetry phases as compact little-endian `float32` column arrays (`ATB1`) with a compact JSON schema header and verified 32-byte SHA-256 footer. Computes summary statistics (`count`, `p50`, `p95`, `max`, `mean`), regressions, and outlier slices locally without replaying raw sample JSON.
+
+```bash
+python3 tools/telemetry_bin.py write --out .agent-cache/run.atb --input samples.jsonl
+python3 tools/telemetry_bin.py summarize .agent-cache/run.atb --assert sim_ms:p95<=16.6
+python3 tools/telemetry_bin.py diff base.atb cand.atb --regression-pct 10
+python3 tools/telemetry_bin.py slice cand.atb --phase warm --metric sim_ms --above 16.6 --limit 20
+```
+
+Exit codes for `summarize`: `0` on pass, `1` on assertion failure, `2` on corrupt payload or SHA-256 mismatch.
+
+## `compact_probe.py`
+
+Emit terse TSV or single-line verdicts for directories, media streams (`ffprobe`), and wrapped commands whose full logs stay on disk in `observation-recall.py`-compatible bundles:
+
+```bash
+python3 tools/compact_probe.py dir . --glob '*.py' --max 30
+python3 tools/compact_probe.py media clip.mp4 --expect-codec h264 --min-duration 1.0 --expect-size 1280x720
+python3 tools/compact_probe.py run --expect-match 'READY' --forbid-match 'ERROR:' --strip-regex '^BANNER' -- ./run.sh
+```
+
+## `usage_audit.py`
+
+Scan a JSONL agent transcript offline and print a 6-line TSV waste scorecard (`raw_tool_bytes`, `polling_loops`, `repeated_banner_hits`, `verbose_json_bytes`, `duplicate_reads`, `unindexed_rg_calls`):
+
+```bash
+python3 tools/usage_audit.py --transcript path/to/transcript.jsonl
+```
+
 ## `codex-bench.py`
 
 Create a detached worktree, run the same task with `codex exec --json`, capture raw events, aggregate token usage/tool events, run an optional deterministic acceptance command, and record Git statistics.
