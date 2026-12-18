@@ -1,0 +1,73 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "76fc71c791182c282dd20a3739b3e2ba2c34cb865025dd295f90ea9fd4c708b2",
+    "failure_sha256": "fffa84425266f87e8b413068f0f1f782d12b707e8f8fe223a24dcce9a652c89b",
+    "frame": {
+      "criteria": [
+        {
+          "id": "C1",
+          "requirement": "ae-jq acts as a thin drop-in jq wrapper accepting standard jq filters, flags, and stdin/file inputs without requiring hand-authored @tsv or rounding boilerplate, while preserving jq error diagnostics and non-zero exit codes.",
+          "check": "Run ae-jq with representative standard jq filters, flags, stdin pipes, file arguments, and an invalid filter or missing file; verify valid queries succeed with expected data and invalid invocations return non-zero with concise stderr diagnostics."
+        },
+        {
+          "id": "C2",
+          "requirement": "Uniform arrays of objects and uniform maps of objects (such as multi-column audit maps) are automatically rendered as TSV with exactly one header row rather than repeating field names on every entry, preserving map entry keys and keeping rows properly aligned.",
+          "check": "Invoke ae-jq on a uniform object array and on a uniform object map (e.g., a 22-column record map); verify exactly one header line is emitted, field names do not repeat per row, row counts and column alignment match the input, and map keys are preserved."
+        },
+        {
+          "id": "C3",
+          "requirement": "Flat single JSON objects are automatically formatted as compact k=v output rather than indented multi-line JSON.",
+          "check": "Invoke ae-jq with a filter producing a single flat object of scalar fields; verify output uses compact k=v pairs instead of pretty-printed multi-line JSON and accurately represents every field and value."
+        },
+        {
+          "id": "C4",
+          "requirement": "Floating-point values receive smart rounding to eliminate noisy IEEE-754 decimal tails without rounding tiny non-zero floats down to zero, while exact integer values remain uncorrupted.",
+          "check": "Invoke ae-jq on objects/arrays containing IEEE-754 noisy floats (e.g., 0.1 + 0.2), typical decimals, tiny non-zero floats (e.g., 1e-8 or 1e-12), exact 0, and large integers; verify noisy tails are shortened, tiny non-zero values remain distinguishable from zero, true zero stays zero, and integers stay exact."
+        },
+        {
+          "id": "C5",
+          "requirement": "Non-tabular, nested, heterogeneous, or scalar outputs remain compact and valid (never defaulting to indented multi-line pretty-printed JSON), and explicit raw/compact/JSON jq output flags are respected without corrupting caller-requested output.",
+          "check": "Invoke ae-jq on heterogeneous arrays, nested objects, bare scalars, and with explicit raw/compact flags (such as -r and -c); verify no default indented pretty-printing occurs and explicit flags produce uncorrupted expected output."
+        },
+        {
+          "id": "C6",
+          "requirement": "ae-jq enforces a finite execution timeout on underlying jq execution so runaway or stalled filters terminate promptly instead of hanging indefinitely.",
+          "check": "Run ae-jq with a slow or non-terminating jq filter and a configured/short timeout; verify the process exits within the finite bound with a non-zero status and concise timeout message, leaving no orphaned jq child process."
+        },
+        {
+          "id": "C7",
+          "requirement": "ae-jq bounds stdout emitted to agent context and spills oversized full output to a recallable spill log so large query results cannot flood context while remaining recoverable.",
+          "check": "Run ae-jq on input whose formatted output exceeds the stdout bound (lines and/or bytes); verify stdout stays within the cap, includes a truncation indicator pointing to a real spill log path/handle, and reading that spill log recovers the complete un-truncated output."
+        },
+        {
+          "id": "C8",
+          "requirement": "ae-jq is shipped inside the pinned toolchain definition and materialized toolchain bin directory rather than relying on an unpinned host command or ad-hoc wrapper location.",
+          "check": "Inspect the toolchain packaging/manifest/build configuration and pinned toolchain bin directory; verify ae-jq is included under the pinned toolchain artifact/versioning rules and executes cleanly directly from the pinned toolchain bin path."
+        },
+        {
+          "id": "C9",
+          "requirement": "efficiency_guard.py enforces compact/raw jq or ae-jq usage by flagging/blocking bare default pretty-printing jq invocations while permitting ae-jq and compact/raw jq forms.",
+          "check": "Inspect and test efficiency_guard.py against commands using bare jq (blocked/flagged), jq with compact/raw flags including combined short flags (allowed), ae-jq (allowed), and edge cases like quoted text containing jq or piped commands (no false bypass or false positive)."
+        },
+        {
+          "id": "C10",
+          "requirement": "The Turn-0 Runtime Card is updated to include ae-jq so agents discover and prefer it at session start.",
+          "check": "Inspect the Turn-0 Runtime Card source and generated output; verify ae-jq is listed concisely in the appropriate tool line without breaking card format or budget."
+        },
+        {
+          "id": "C11",
+          "requirement": "toolchain-smoke is updated to exercise ae-jq from the pinned toolchain and verify it works end-to-end.",
+          "check": "Inspect the toolchain-smoke script/check and its verification result; confirm it invokes ae-jq from the toolchain (checking functional output, not merely binary existence) and passes."
+        },
+        {
+          "id": "C12",
+          "requirement": "All requested changes are verified without exceeding the configured guidance budget.",
+          "check": "Inspect test and guidance-budget verification evidence confirming tests for ae-jq, efficiency_guard.py, Turn-0 Runtime Card, and toolchain-smoke pass and the guidance-budget check remains within its allowed ceiling."
+        }
+      ],
+      "discrepancies": []
+    }
+  },
+  "sha256": "f5223ca9ca609a339e9fbf0577aa1f7a2240fcfcfd7fdc5358f242e41a856047"
+}

@@ -1,0 +1,26 @@
+{
+  "base": "3410ab8903d330b0ab9325721338aa3e3891eadf",
+  "failure_evidence": "validation/reviews/ae-jq/evidence.md",
+  "files": {
+    "Makefile": "3186b1d25bfa60caf7eae55852bf6c84c5aa23a93a655ed04404c7834baea5f9",
+    "tools/ae_jq.py": "b08612306fcbd167f6e58dc969262252273d046946adbc8b5c03e68f2a946d16",
+    "tools/agent_hooks.py": "9706a2d384f00853853460ed4fa2ddde500e3ef8b8ececd32d75f83dca43fdb9",
+    "tools/efficiency_guard.py": "844872395790aeb45033df470d392751348777ce62b97c9f79b60ae9b0cee1f1",
+    "tools/repo_card.py": "951cbf170db983ed9896ad9f7523cb7b034b971764a5483e85a66c7efeed6c3c",
+    "tools/toolchain.py": "34318913e331ace311a73ebaa8620ce9ce415ef1d6ded20ae373da8610285763"
+  },
+  "framing": "validation/reviews/ae-jq/frame.json",
+  "input_hashes": {
+    "failure_evidence": "fffa84425266f87e8b413068f0f1f782d12b707e8f8fe223a24dcce9a652c89b",
+    "framing": "fbc6a38c450f1adf71c6f4c829c0c445a7a6c2efde8af7a4e93d8d86947da904",
+    "request": "76fc71c791182c282dd20a3739b3e2ba2c34cb865025dd295f90ea9fd4c708b2"
+  },
+  "report": {
+    "path": "validation/reviews/ae-jq/report.md",
+    "sha256": "304fffd9b17f237d893702e841da15281fa0ee1917f3f34844ac534c0d29ede5"
+  },
+  "request": "validation/reviews/ae-jq/request.md",
+  "schema": "methodology-review/v1",
+  "scope": "Independent Phase B verification of ae-jq drop-in wrapper, toolchain packaging, efficiency_guard enforcement, runtime card, toolchain-smoke, and Stop-hook incident-digest watermark.",
+  "verdict": "accepted"
+}
