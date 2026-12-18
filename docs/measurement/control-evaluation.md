@@ -2,7 +2,7 @@
 
 Use this small offline evaluator when an owner needs a concrete adopt, revise, or inconclusive decision for a control change. It compares matched baseline and candidate observations under the same acceptance identity, task class, and model. It does not establish causality, supply universal thresholds, or gate ordinary delivery. The owner supplies every threshold in the input; a null threshold deliberately prevents a recommendation.
 
-Run it with Python 3.9 or newer:
+Run it with Python 3.12 or newer:
 
 ```sh
 python tools/control_evaluation.py examples/control-evaluation/pilot.json

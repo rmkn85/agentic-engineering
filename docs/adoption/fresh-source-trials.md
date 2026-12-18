@@ -10,7 +10,7 @@ From a clean committed checkout with its parent available:
 python3 tools/check-fresh.py --timeout 120 -- make check
 ```
 
-Use the actual repository-owned **source-only** check instead of `make check` when its name differs. This repository exposes `make contributor-trial`. Copy the reviewed helper locally with upstream commit and hash provenance. Do not fetch policy at startup. Python 3.9+ and Git are base prerequisites; validate other operating systems separately.
+Use the actual repository-owned **source-only** check instead of `make check` when its name differs. This repository exposes `make contributor-trial`. Copy the reviewed helper locally with upstream commit and hash provenance. Do not fetch policy at startup. Python 3.12+ and Git are base prerequisites; validate other operating systems separately.
 
 The helper invokes that exact command in two disposable clones: the candidate directly, and its parent followed by a fast-forward to the candidate. The latter retains untracked and ignored sentinel files. Each native invocation gets a new home/config/cache location without inherited credentials or import paths. The original checkout is never switched, cleaned, reset, committed or pushed. Uncommitted source and missing parent history fail rather than receiving a pass for another state.
 

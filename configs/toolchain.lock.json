@@ -1,0 +1,195 @@
+{
+  "schema": "agent-toolchain-lock/v1",
+  "reviewed": "2026-12-18",
+  "cooldown_cutoff": "2026-12-11T00:00:00Z",
+  "tools": {
+    "uv": {
+      "version": "0.12.17",
+      "published_at": "2026-09-18T18:59:24Z",
+      "source": "https://github.com/astral-sh/uv",
+      "targets": {
+        "linux_x86_64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.17/uv-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63",
+          "archive_type": "tar.gz",
+          "member": "uv-x86_64-unknown-linux-gnu/uv",
+          "binary_name": "uv",
+          "max_bytes": 67108864
+        },
+        "linux_aarch64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.17/uv-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "d636d1b678e9e7f367ecb22b46bd1cabbed234d6bc3b4d96365d2b507f72f86c",
+          "archive_type": "tar.gz",
+          "member": "uv-aarch64-unknown-linux-gnu/uv",
+          "binary_name": "uv",
+          "max_bytes": 67108864
+        },
+        "darwin_arm64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.17/uv-aarch64-apple-darwin.tar.gz",
+          "sha256": "85f00cbdc6dd3e97eba4c31b4d014375a9fdfe8f570023b84e5102fc3456896b",
+          "archive_type": "tar.gz",
+          "member": "uv-aarch64-apple-darwin/uv",
+          "binary_name": "uv",
+          "max_bytes": 67108864
+        },
+        "darwin_x86_64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.17/uv-x86_64-apple-darwin.tar.gz",
+          "sha256": "8dcf05a8c809bb3c471d2b614788ba27a6e41298fc8c31ac84b5f4339fd468e5",
+          "archive_type": "tar.gz",
+          "member": "uv-x86_64-apple-darwin/uv",
+          "binary_name": "uv",
+          "max_bytes": 67108864
+        },
+        "windows_x86_64": {
+          "url": "https://github.com/astral-sh/uv/releases/download/0.12.17/uv-x86_64-pc-windows-msvc.zip",
+          "sha256": "a252121d5b59398fcb137c6ea448176459a44010f33f67e0072305a637119ca7",
+          "archive_type": "zip",
+          "member": "uv.exe",
+          "binary_name": "uv.exe",
+          "max_bytes": 67108864
+        }
+      }
+    },
+    "rg": {
+      "version": "15.2.0",
+      "published_at": "2026-07-15T16:26:10Z",
+      "source": "https://github.com/BurntSushi/ripgrep",
+      "targets": {
+        "linux_x86_64": {
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "33e15bcf1624b25cdd2a55813a47a2f95dbe126268203e76aa6a585d1e7b149c",
+          "archive_type": "tar.gz",
+          "member": "ripgrep-15.2.0-x86_64-unknown-linux-musl/rg",
+          "binary_name": "rg",
+          "max_bytes": 33554432
+        },
+        "linux_aarch64": {
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "800b1e7206afe799dfb5a6901f23147cfaabe0e52210538100f61e86e1740915",
+          "archive_type": "tar.gz",
+          "member": "ripgrep-15.2.0-aarch64-unknown-linux-musl/rg",
+          "binary_name": "rg",
+          "max_bytes": 33554432
+        },
+        "darwin_arm64": {
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "3750b2e93f37e0c692657da574d7019a101c0084da05a790c83fd335bad973e4",
+          "archive_type": "tar.gz",
+          "member": "ripgrep-15.2.0-aarch64-apple-darwin/rg",
+          "binary_name": "rg",
+          "max_bytes": 33554432
+        },
+        "darwin_x86_64": {
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-apple-darwin.tar.gz",
+          "sha256": "af7825fcc69a2afc7a7aea55fc9af90e26421d8f20fe59df32e233c0b8a231c1",
+          "archive_type": "tar.gz",
+          "member": "ripgrep-15.2.0-x86_64-apple-darwin/rg",
+          "binary_name": "rg",
+          "max_bytes": 33554432
+        },
+        "windows_x86_64": {
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/15.2.0/ripgrep-15.2.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "71b2fef860abe467217a538ff31de02f5258807c0129f771846f87bd029aafc5",
+          "archive_type": "zip",
+          "member": "ripgrep-15.2.0-x86_64-pc-windows-msvc/rg.exe",
+          "binary_name": "rg.exe",
+          "max_bytes": 33554432
+        }
+      }
+    },
+    "jq": {
+      "version": "1.8.2",
+      "published_at": "2026-06-20T14:11:27Z",
+      "source": "https://github.com/jqlang/jq",
+      "targets": {
+        "linux_x86_64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-amd64",
+          "sha256": "b1c22172dd303f3be49e935aa56aa48a8b7a46e0bc838b4997d3bb451495870f",
+          "archive_type": "raw",
+          "member": "jq-linux-amd64",
+          "binary_name": "jq",
+          "max_bytes": 16777216
+        },
+        "linux_aarch64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-linux-arm64",
+          "sha256": "8b85c817833814ddca00a144c33705546355afccf0cf39b188f3cdb48b852309",
+          "archive_type": "raw",
+          "member": "jq-linux-arm64",
+          "binary_name": "jq",
+          "max_bytes": 16777216
+        },
+        "darwin_arm64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-arm64",
+          "sha256": "2d75340ba57a4b4b4c8708a21c2dc8e958a48aaa8bba13b27f77f6e4c0eca07e",
+          "archive_type": "raw",
+          "member": "jq-macos-arm64",
+          "binary_name": "jq",
+          "max_bytes": 16777216
+        },
+        "darwin_x86_64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-macos-amd64",
+          "sha256": "e94b266e3c26690550006abe63152b782280f4e14374accdf04cbde844f00bc0",
+          "archive_type": "raw",
+          "member": "jq-macos-amd64",
+          "binary_name": "jq",
+          "max_bytes": 16777216
+        },
+        "windows_x86_64": {
+          "url": "https://github.com/jqlang/jq/releases/download/jq-1.8.2/jq-windows-amd64.exe",
+          "sha256": "a6fc67fedaf9128a3309a1e2ebb8b986aeccf70122ee46d2cb4849e423f0c627",
+          "archive_type": "raw",
+          "member": "jq-windows-amd64.exe",
+          "binary_name": "jq.exe",
+          "max_bytes": 16777216
+        }
+      }
+    },
+    "duckdb": {
+      "version": "2.0.1",
+      "published_at": "2026-11-20T13:34:16Z",
+      "source": "https://github.com/duckdb/duckdb",
+      "targets": {
+        "linux_x86_64": {
+          "url": "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-amd64.tar.gz",
+          "sha256": "b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca",
+          "archive_type": "tar.gz",
+          "member": "duckdb",
+          "binary_name": "duckdb",
+          "max_bytes": 134217728
+        },
+        "linux_aarch64": {
+          "url": "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-linux-arm64.tar.gz",
+          "sha256": "84e37891fcc45c887e30220f51a4914995cd8174139e87f8efd311ac83c956a7",
+          "archive_type": "tar.gz",
+          "member": "duckdb",
+          "binary_name": "duckdb",
+          "max_bytes": 134217728
+        },
+        "darwin_arm64": {
+          "url": "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-osx-arm64.tar.gz",
+          "sha256": "7809dc1ea9215db53f76bdd539e38186c2310b6a3b5800581bf65876048556aa",
+          "archive_type": "tar.gz",
+          "member": "duckdb",
+          "binary_name": "duckdb",
+          "max_bytes": 134217728
+        },
+        "darwin_x86_64": {
+          "url": "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-osx-amd64.tar.gz",
+          "sha256": "f63131b6e1e69ded1a55e0b96f2f1d77658e4cf5b666346487c927820a4d53c5",
+          "archive_type": "tar.gz",
+          "member": "duckdb",
+          "binary_name": "duckdb",
+          "max_bytes": 134217728
+        },
+        "windows_x86_64": {
+          "url": "https://github.com/duckdb/duckdb/releases/download/v2.0.1/duckdb-cli-windows-amd64.zip",
+          "sha256": "9df372514a06e9edbdca294cc43fdfbfc4e80799c8292d0964239cfcbb8718cf",
+          "archive_type": "zip",
+          "member": "duckdb.exe",
+          "binary_name": "duckdb.exe",
+          "max_bytes": 134217728
+        }
+      }
+    }
+  }
+}

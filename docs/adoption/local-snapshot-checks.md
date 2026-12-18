@@ -1,6 +1,6 @@
 # Small offline adoption checks
 
-The [newcomer contract](newcomer-contract.md) can be adopted without a package dependency. Copy `templates/contributor-core.md` and whichever helpers are useful into `.agents/engineering/`, and bind the local entry to existing native commands. Python helpers require Python 3.9+ and the checkout helper additionally requires Git. Do not add a Python runtime merely to adopt prose in an otherwise non-Python repository; use native equivalents where they already exist.
+The [newcomer contract](newcomer-contract.md) can be adopted without a package dependency. Copy `templates/contributor-core.md` and whichever helpers are useful into `.agents/engineering/`, and bind the local entry to existing native commands. Python helpers require Python 3.12+ and the checkout helper additionally requires Git. Do not add a Python runtime merely to adopt prose in an otherwise non-Python repository; use native equivalents where they already exist.
 
 `tools/check-adoption.py` validates local snapshot hashes and nonempty entry files. It deliberately works with a dirty development tree, unlike the source synchronization guard. Invoke it from the existing fast test/build route, not an unrelated duplicate CI workflow. In GitHub Actions it also checks that HEAD equals the declared candidate SHA. It does not require a clone of the upstream, fetch policy updates, validate task status, prove the whole instruction hierarchy, or certify deployment.
 

@@ -4,6 +4,9 @@ set -uo pipefail
 TAIL_LINES="${QUIET_RUN_TAIL_LINES:-80}"
 LOG_DIR="${QUIET_RUN_LOG_DIR:-.agent-cache/logs}"
 INLINE_FAILURE="${QUIET_RUN_INLINE_FAILURE:-0}"
+PASSTHROUGH="${QUIET_RUN_PASSTHROUGH:-0}"
+MAX_INLINE_LINES="${QUIET_RUN_MAX_INLINE_LINES:-20}"
+MAX_INLINE_BYTES="${QUIET_RUN_MAX_INLINE_BYTES:-1536}"
 
 file_sha256() {
   python3 - "$1" <<'PY'
@@ -21,10 +24,15 @@ PY
 usage="usage: quiet-run -- command [args...]
 Runs the command, keeps its full output in \$QUIET_RUN_LOG_DIR (default .agent-cache/logs),
 prints one PASS/FAIL line with log paths, and exits with the command's code.
+--passthrough (or QUIET_RUN_PASSTHROUGH=1) prints stdout directly on exit 0 when <=20 lines and <=1536 bytes.
 QUIET_RUN_INLINE_FAILURE=1 also prints the last \$QUIET_RUN_TAIL_LINES (default 80) lines on failure."
 if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
   echo "$usage"
   exit 0
+fi
+if [[ "${1:-}" == "--passthrough" ]]; then
+  PASSTHROUGH=1
+  shift
 fi
 if [[ "${1:-}" == "--" ]]; then shift; fi
 if [[ $# -eq 0 ]]; then
@@ -122,8 +130,12 @@ EOF
 fi
 
 if [[ $code -eq 0 ]]; then
-  printf 'PASS code=0 elapsed_ms=%s log_bytes=%s log_lines=%s scope=process-exit substantive_verdict=unassessed obs=sha256:%s manifest=%s log=%s\n' \
-    "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$log"
+  if [[ "$PASSTHROUGH" == "1" && "$lines" -le "$MAX_INLINE_LINES" && "$bytes" -le "$MAX_INLINE_BYTES" ]]; then
+    cat "$log"
+  else
+    printf 'PASS code=0 elapsed_ms=%s log_bytes=%s log_lines=%s scope=process-exit substantive_verdict=unassessed obs=sha256:%s manifest=%s log=%s\n' \
+      "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$log"
+  fi
 else
   printf 'FAIL code=%s elapsed_ms=%s log_bytes=%s log_lines=%s scope=process-exit substantive_verdict=unassessed obs=sha256:%s manifest=%s excerpt=%s log=%s\n' \
     "$code" "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$excerpt" "$log"

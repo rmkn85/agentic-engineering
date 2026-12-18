@@ -15,22 +15,30 @@ precision or requested detail.
 ## Every task, in this order
 
 1. **Focus.** Run the repository's work audit (`work_audit.py`) and do its FOCUS
-   line first, unless the user names a different task. It reads the
-   repository's history, so every agent gets the same answer.
-2. **Goal.** Take the user outcome from the task. Write it and the checks that
+   line first, unless the user names a different task. Start from the Turn-0
+   `RUNTIME_CARD` (entrypoints, toolchain, active lint caps); zero `.venv` or
+   `which` probing.
+2. **Navigate and execute cheaply.** Use `ast-grep` (`sg`) or `symbol_index.py`
+   for code/DDL lookup (never raw `find` or code `rg`), `jq`/`duckdb` for bulk
+   JSON/CSV/numeric telemetry, and `quiet-run --` for every unbounded command.
+   Self-written scripts assert invariants internally and print one compact
+   verdict/TSV line. Design every function within active lint caps upfront.
+   Wait reactively on background tasks (no polling loops); report any hook
+   block or `HOOK_ERROR` immediately instead of retrying around it.
+3. **Goal.** Take the user outcome from the task. Write it and the checks that
    prove it in the goal record. A ready task is eligible, not automatically the
    priority: pick the one that closes the largest gap in a user journey.
-3. **Change behaviour.** Progress is changed behaviour that a check proves.
+4. **Change behaviour.** Progress is changed behaviour that a check proves.
    Complete the next missing connection through its existing owner and public
    contract. Keep enabling work tied to that result; records, handoffs and
    process changes support it and stay a small share of commits.
-4. **Build the simplest sufficient code.** Compare one simpler complete
+5. **Build the simplest sufficient code.** Compare one simpler complete
    implementation and use it unless a required case fails. Route every caller
    through the single owner of the behaviour; do not copy its policy.
-5. **Prove it at the real boundary.** Test the changed behaviour with a case that
+6. **Prove it at the real boundary.** Test the changed behaviour with a case that
    would fail without the change. A green pipeline, a push or a skipped test is
    not acceptance. Diagnose, repair and re-check failures before finishing.
-6. **Finish.** Compare the request with actual state. Do the remaining work you
+7. **Finish.** Compare the request with actual state. Do the remaining work you
    can do now; "next steps" are only for work you cannot do. Stop incomplete only
    at a named external blocker, and say what is missing.
 

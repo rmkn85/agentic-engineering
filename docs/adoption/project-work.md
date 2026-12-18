@@ -17,7 +17,7 @@ The [frontier schema](../../schemas/work-frontier-v1.schema.json) requires `sche
 
 ## Common commands
 
-Python 3.9+ and its standard library are sufficient. Vendor the reviewed **exact** `tools/project_work.py` file and retain its upstream commit in the adopter's existing provenance record. There is no sibling repository, package manager, server build or network dependency.
+Python 3.12+ and its standard library are sufficient. Vendor the reviewed **exact** `tools/project_work.py` file and retain its upstream commit in the adopter's existing provenance record. There is no sibling repository, package manager, server build or network dependency.
 
 For the optional [outcome-control extension](outcome-controls.md), also vendor
 `tools/outcome_control.py` from the same reviewed revision beside it. Required

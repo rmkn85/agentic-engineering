@@ -3,7 +3,7 @@
 Use these controls where an unsupported completion claim, stale assignment,
 lost checkpoint or disposable-resource leak is a real process risk. The existing
 task, component owner, permission system and acceptance authority remain in charge.
-The helpers are portable Python 3.9+ commands, not a scheduling service or a
+The helpers are portable Python 3.12+ commands, not a scheduling service or a
 replacement backlog. Simple tasks can retain their existing adequate route.
 
 ## Smallest complete installation

@@ -1,7 +1,7 @@
 # Executable runtime controls
 
 `python3 tools/control_runtime.py --help` exposes bounded, local operations with
-Python 3.9+ and no service, provider calls or arbitrary shell in JSON. The helper
+Python 3.12+ and no service, provider calls or arbitrary shell in JSON. The helper
 implements selected-state observation, a current owned-scope filesystem probe,
 and exact scratch preservation/retirement. It does not scan or delete a resource
 inventory. Git worktrees remain with the existing benchmark/checkout producer.

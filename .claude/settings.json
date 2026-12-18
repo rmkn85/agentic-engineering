@@ -9,6 +9,20 @@
       "Bash(make hygiene)",
       "Bash(make guidance-budget)",
       "Bash(make guidance-delta)",
+      "Bash(make toolchain-doctor)",
+      "Bash(tools/quiet-run --:*)",
+      "Bash(python3 tools/toolchain.py doctor:*)",
+      "Bash(python3 tools/toolchain.py bin-dir:*)",
+      "Bash(python3 tools/toolchain.py env:*)",
+      "Bash(python3 tools/repo_card.py:*)",
+      "Bash(python3 tools/symbol_index.py:*)",
+      "Bash(python3 tools/compact_probe.py:*)",
+      "Bash(python3 tools/telemetry_bin.py:*)",
+      "Bash(python3 tools/usage_audit.py:*)",
+      "Bash(python3 tools/post_edit_check.py:*)",
+      "Bash(python3 tools/efficiency_guard.py:*)",
+      "Bash(python3 tools/adopt_efficiency.py --check:*)",
+      "Bash(python3 tools/observation-recall.py:*)",
       "Bash(python3 tools/finish_check.py:*)",
       "Bash(python3 tools/check_hygiene.py:*)",
       "Bash(python3 tools/check_findings.py:*)",
@@ -61,19 +75,26 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/guard_command.py\" --hook",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/agent_hooks.py\" --host claude --event pre-tool",
             "timeout": 10
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
+          },
           {
             "type": "command",
             "command": "\"${CLAUDE_PROJECT_DIR}/scripts/agent-cmd-guard.sh\" --hook",
             "timeout": 5,
             "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/tools/agent_hooks.py\" --host claude --event post-edit",
+            "timeout": 15
           }
         ]
       }

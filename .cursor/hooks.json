@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec python3 \"$root/tools/agent_hooks.py\" --host cursor --event start"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec python3 \"$root/tools/agent_hooks.py\" --host cursor --event pre-tool",
+        "failClosed": true
+      },
+      {
+        "command": "root=$(git rev-parse --show-toplevel 2>/dev/null || pwd); exec \"$root/scripts/agent-cmd-guard.sh\" --cursor",
+        "failClosed": true
+      }
+    ]
+  }
+}

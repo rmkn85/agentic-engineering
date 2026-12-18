@@ -43,8 +43,8 @@ python3 "$AE/tools/external_practices.py" --repo "$PROJECT" load \
 `path` takes two positional entity names; `explain` takes one. `load` does not
 spawn a model: the available agent must read and apply the emitted review skill.
 Whole-session Ponytail modes are not automatically injected or claimed tested.
-The setup requires Git/network access; Graphify also needs Python 3.10+ and venv/pip.
-The core regression suite remains Python 3.9+/Git only, with no external packages.
+The setup requires Git/network access; Graphify also needs Python 3.12+ and venv/pip.
+The core regression suite remains Python 3.12+/Git only, with no external packages.
 
 ## Caveman scoped writing
 

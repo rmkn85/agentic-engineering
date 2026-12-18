@@ -8,7 +8,7 @@ This repository does **not** decide what product should be built, set product pr
 
 1. **Claude Code plugin.** `/plugin marketplace add rmkn85/agentic-engineering`, then `/plugin install agentic-engineering@agentic-engineering`. The skills in [`skills/`](skills/README.md) load on demand by their descriptions.
 2. **Any other agent.** Clone this repository beside your project and point the agent at `skills/efficient-execution/SKILL.md`; see [portable skill routing](docs/adoption/overlays.md#portable-skill-routing). Keep the whole checkout: the skills link into `docs/` and call `tools/`.
-3. **Tools alone.** `tools/quiet-run -- <test command>` keeps noisy output on disk and prints one line; `tools/observation-recall.py` reads slices of that log. Both need only Bash, Python 3.9+ and no packages.
+3. **Tools alone.** `tools/quiet-run -- <test command>` keeps noisy output on disk and prints one line; `tools/observation-recall.py` reads slices of that log. Both need only Bash, Python 3.12+ and no packages.
 
 Start with [`efficient-execution`](skills/efficient-execution/SKILL.md) (one page). Add the [entry template](templates/AGENTS.md) only when you want the finish gate and work audit in your repository.
 

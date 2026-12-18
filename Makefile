@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
-.PHONY: help check control-trial contributor-trial external-report external-smoke guidance-budget guidance-delta finish-check hygiene prove findings review-check audit-self
+.PHONY: help check control-trial contributor-trial external-report external-smoke guidance-budget guidance-delta finish-check hygiene prove findings review-check audit-self toolchain-doctor toolchain-prepare toolchain-smoke
 help:
-	@printf '%s\n' 'Read AGENTS.md for scope and privacy.' 'make check: offline contributor regressions and native control integration; Python 3.9+ and Git.' 'make finish-check: refuse to finish while .agent/goal.json is unmet.' 'make findings: fail while any review finding in validation/findings.jsonl is open.' 'make prove: disable each rule in validation/mutations in a disposable copy and require its tests to fail.' 'make hygiene: fail on merged-but-kept branches, worktrees over a day old or more than three, dated plan/handoff trees or tracked scratch.' 'make audit-self: fail when the change since BASE is a records loop or mostly records/process by added lines.' 'make guidance-delta: fail when runtime prose grows since BASE (default origin/main) without a mechanism.' 'make control-trial: exercise outcome, runtime, recovery and evaluation command routes.' 'make contributor-trial: run make check from cold/stale disposable clones of committed HEAD.' 'make external-report: show instrumented external-practice use in this checkout.' 'make external-smoke: network-enabled pinned-upstream fixture; installs into a private cache.'
+	@printf '%s\n' 'Read AGENTS.md for scope and privacy.' 'make check: offline contributor regressions and native control integration; Python 3.12+ and Git.' 'make finish-check: refuse to finish while .agent/goal.json is unmet.' 'make findings: fail while any review finding in validation/findings.jsonl is open.' 'make prove: disable each rule in validation/mutations in a disposable copy and require its tests to fail.' 'make hygiene: fail on merged-but-kept branches, worktrees over a day old or more than three, dated plan/handoff trees or tracked scratch.' 'make audit-self: fail when the change since BASE is a records loop or mostly records/process by added lines.' 'make guidance-delta: fail when runtime prose grows since BASE (default origin/main) without a mechanism.' 'make control-trial: exercise outcome, runtime, recovery and evaluation command routes.' 'make contributor-trial: run make check from cold/stale disposable clones of committed HEAD.' 'make external-report: show instrumented external-practice use in this checkout.' 'make external-smoke: network-enabled pinned-upstream fixture; installs into a private cache.'
 check:
 	@python3 -m unittest discover -s tools/tests -v
 	@python3 tools/check-outcome-controls.py
@@ -45,3 +45,14 @@ context7-cache-probe:
 .PHONY: adoption-inventory
 adoption-inventory:
 	@python3 tools/lifecycle_inventory.py
+
+toolchain-doctor:
+	@python3 tools/toolchain.py doctor
+
+toolchain-prepare:
+	@python3 tools/toolchain.py prepare
+
+toolchain-smoke:
+	@python3 tools/toolchain.py prepare
+	@python3 tools/toolchain.py doctor
+	@python3 -c 'import json, pathlib, subprocess, sys; info = json.loads(subprocess.check_output([sys.executable, "tools/toolchain.py", "doctor", "--json"], text=True)); b = pathlib.Path(info["bin_dir"]); [subprocess.run([str(b / t), "--version"], check=True) for t in ("uv", "rg", "jq", "duckdb", "ast-grep", "ruff")]; subprocess.run([str(b / "ae-python"), "tools/symbol_index.py", "build", "--repo", "."], check=True)'

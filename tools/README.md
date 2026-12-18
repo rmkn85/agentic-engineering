@@ -336,10 +336,9 @@ It accepts exactly one of these forms and one declared argument:
 ./tools/make codex-settings-allowlist PLAN_SHA256=<printed-lowercase-sha256>
 ```
 
-This optional activity requires Python 3.11+, standard-library `tomllib`, and
+This activity requires Python 3.12+ (standard-library `tomllib`) and
 POSIX ownership/mode APIs (`os.getuid`, `fchmod`).
-Normal `make check` still supports Python 3.9+; transformation tests skip when
-`tomllib` is unavailable. No packages are installed. There are no destination,
+No packages are installed. There are no destination,
 profile, permission, model, command, GNU Make option or additional-goal overrides.
 Shell-quote the entire `HINT_FILE=...` argument when its path needs quoting.
 Do not pass hint contents as executable shell syntax.
@@ -472,3 +471,11 @@ Initialization/list/first-call deadlines are 90/15/65 seconds; the second call a
 deterministic `work/NOW.md`, lists/shows concise task views, and serves a read-only
 loopback aggregate without external dependencies. See the [contract, adoption
 route and router template](../docs/adoption/project-work.md).
+
+## Standard efficiency toolchain & 4-host enforcement
+
+- `toolchain.py prepare|doctor|bin-dir|env`: cross-platform, hash-verified bootstrap (`uv`, `rg`, `jq`, `duckdb`, `ast-grep`, `tree-sitter-language-pack`, `ruff`, `ae-python`) from `configs/toolchain.lock.json` and `configs/toolchain/uv.lock` (Python 3.12+).
+- `repo_card.py --root DIR`: emits a compact Turn-0 Runtime Card with entrypoints, toolchain status, and active lint/complexity caps.
+- `post_edit_check.py --root DIR --file PATH`: fast single-file static check (0 output when clean; capped diagnostics on violation).
+- `efficiency_guard.py --command CMD --repo DIR`: strict bounded-by-default shell gate requiring `quiet-run --` for unbounded commands, blocking env probing, raw `find`/code `rg`, and polling loops, with a `LOOP_STOP` circuit breaker and `.agent-cache/hook-incidents.jsonl` logging.
+- `agent_hooks.py --host antigravity|claude|codex|cursor --event start|pre-tool|post-edit|pre-invoke|stop|report-incidents`: unified 4-host adapter wired by `adopt_efficiency.py --repo DIR`.

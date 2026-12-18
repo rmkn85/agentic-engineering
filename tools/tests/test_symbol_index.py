@@ -227,6 +227,31 @@ class SymbolIndexTests(unittest.TestCase):
             self.assertEqual(res.returncode, 0, res.stderr)
             self.assertIn("mod.py:1\tfunc\tplain_fn\t", res.stdout)
 
+    def test_sql_ddl_extraction_and_kind_filters(self):
+        self.write("schema.sql", (
+            "CREATE TYPE mood_kind AS ENUM ('calm', 'alert');\n"
+            "CREATE TABLE IF NOT EXISTS public.candles (\n"
+            "    id BIGINT PRIMARY KEY,\n"
+            "    symbol TEXT NOT NULL\n"
+            ");\n"
+            "CREATE OR REPLACE VIEW latest_candles AS\n"
+            "    SELECT id, symbol FROM public.candles;\n"
+            "CREATE INDEX idx_candles_symbol ON public.candles (symbol);\n"
+            "CREATE FUNCTION compute_vwap(sym TEXT) RETURNS NUMERIC AS $$\n"
+            "    SELECT 1.0;\n"
+            "$$ LANGUAGE sql;\n"
+        ))
+        self.git("add", "schema.sql")
+        out = self.run_cli("outline", "--repo", str(self.repo), "schema.sql")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        for name in ("mood_kind", "public.candles", "latest_candles", "idx_candles_symbol", "compute_vwap"):
+            self.assertIn(name, out.stdout)
+        tables = self.run_cli("find", "--repo", str(self.repo), "candles", "--kind", "table")
+        self.assertEqual(tables.returncode, 0, tables.stderr)
+        self.assertIn("\ttable\t", tables.stdout)
+        self.assertIn("candles", tables.stdout)
+        self.assertNotIn("\tview\t", tables.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -34,6 +34,26 @@ class QuietRunTests(unittest.TestCase):
                 self.assertEqual(manifest["evidence"][-1]["sha256"], hashlib.sha256(log.read_bytes()).hexdigest())
                 self.assertEqual((path.parent / "failure-excerpt.log").exists(), exit_code != 0)
 
+    def test_passthrough_inlines_small_output_and_spills_oversized_output(self):
+        with tempfile.TemporaryDirectory() as root:
+            small = subprocess.run(
+                [str(QUIET_RUN), "--passthrough", "--", sys.executable, "-c",
+                 "print('line-1\\nline-2')"],
+                env={**os.environ, "QUIET_RUN_LOG_DIR": root}, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(small.returncode, 0, small.stderr)
+            self.assertEqual(small.stdout, "line-1\nline-2\n")
+
+            large = subprocess.run(
+                [str(QUIET_RUN), "--passthrough", "--", sys.executable, "-c",
+                 "print('\\n'.join(f'row-{i}' for i in range(25)))"],
+                env={**os.environ, "QUIET_RUN_LOG_DIR": root}, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(large.returncode, 0, large.stderr)
+            self.assertTrue(large.stdout.startswith("PASS code=0"))
+            self.assertNotIn("row-0", large.stdout)
+            self.assertIn("log_lines=25", large.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

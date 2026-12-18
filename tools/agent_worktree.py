@@ -3,7 +3,7 @@
 
 VCS-abstracted CLI (`open`, `shrink`, `close`, `prune-merged`, `audit`, `tune`)
 for repository-owned `.worktree-profiles.json` layouts. Zero external dependencies:
-Python 3.9+ standard library and the configured VCS executable only.
+Python 3.12+ standard library and the configured VCS executable only.
 """
 from __future__ import annotations
 

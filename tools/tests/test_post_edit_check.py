@@ -1,0 +1,87 @@
+"""Tests for tools/post_edit_check.py single-file lint feedback and error logging."""
+import json
+import stat
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parents[1]
+if str(TOOLS) not in sys.path:
+    sys.path.insert(0, str(TOOLS))
+
+import post_edit_check  # noqa: E402
+
+
+class PostEditCheckTests(unittest.TestCase):
+    def test_clean_files_emit_zero_bytes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            py = root / "ok.py"
+            py.write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+            js = root / "ok.json"
+            js.write_text('{"ok": true}\n', encoding="utf-8")
+            tm = root / "ok.toml"
+            tm.write_text('[a]\nb = 1\n', encoding="utf-8")
+            for f in (py, js, tm):
+                code, msg = post_edit_check.check_file(root, f)
+                self.assertEqual(code, 0, msg)
+                self.assertEqual(msg, "")
+
+    def test_catches_bad_json_toml_and_python_syntax(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bad_json = root / "bad.json"
+            bad_json.write_text("{bad", encoding="utf-8")
+            c1, m1 = post_edit_check.check_file(root, bad_json)
+            self.assertEqual(c1, 1)
+            self.assertIn("JSONDecodeError", m1)
+
+            bad_toml = root / "bad.toml"
+            bad_toml.write_text("[unclosed\n", encoding="utf-8")
+            c2, m2 = post_edit_check.check_file(root, bad_toml)
+            self.assertEqual(c2, 1)
+            self.assertIn("TOMLDecodeError", m2)
+
+            bad_py = root / "bad.py"
+            bad_py.write_text("def f(:\n", encoding="utf-8")
+            c3, m3 = post_edit_check.check_file(root, bad_py)
+            self.assertEqual(c3, 1)
+            self.assertIn("POST_EDIT_LINT", m3)
+
+    def test_venv_ruff_caps_output_and_logs_internal_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vbin = root / ".venv" / "bin"
+            vbin.mkdir(parents=True)
+            ruff = vbin / "ruff"
+            ruff.write_text(
+                "#!/usr/bin/env python3\nimport sys\n"
+                "if 'crash.py' in sys.argv[-1]:\n"
+                "    sys.stderr.write('bad config\\n'); sys.exit(2)\n"
+                "for i in range(1, 25):\n"
+                "    print(f'{sys.argv[-1]}:{i}:1: E501 line too long')\n"
+                "sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            ruff.chmod(ruff.stat().st_mode | stat.S_IEXEC)
+
+            noisy = root / "noisy.py"
+            noisy.write_text("x = 1\n", encoding="utf-8")
+            code, msg = post_edit_check.check_file(root, noisy, max_lines=5)
+            self.assertEqual(code, 1)
+            self.assertIn("issues=24", msg)
+            self.assertIn("+19 more", msg)
+
+            crash = root / "crash.py"
+            crash.write_text("x = 1\n", encoding="utf-8")
+            c_err, m_err = post_edit_check.check_file(root, crash)
+            self.assertEqual(c_err, 2)
+            self.assertIn("HOOK_ERROR", m_err)
+            incidents = (root / ".agent-cache" / "hook-incidents.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(len(incidents), 1)
+            self.assertEqual(json.loads(incidents[0])["kind"], "hook_error")
+
+
+if __name__ == "__main__":
+    unittest.main()

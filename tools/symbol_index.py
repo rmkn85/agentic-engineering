@@ -38,6 +38,33 @@ def _compact(text: str, limit: int = MAX_SIG_LEN) -> str:
     return collapsed if len(collapsed) <= limit else collapsed[: limit - 3] + "..."
 
 
+POLYGLOT_EXTS = {
+    ".rs": "rust",
+    ".go": "go",
+    ".java": "java",
+    ".cs": "c_sharp",
+    ".c": "c",
+    ".h": "c",
+    ".cpp": "cpp",
+    ".cc": "cpp",
+    ".hpp": "cpp",
+    ".rb": "ruby",
+}
+TS_PARSERS: dict[str, object] = {}
+
+
+def _get_ts_parser(lang: str):
+    if lang in TS_PARSERS:
+        return TS_PARSERS[lang]
+    try:
+        from tree_sitter_language_pack import get_parser  # type: ignore[import-not-found]
+        parser = get_parser(lang)
+    except Exception:
+        parser = None
+    TS_PARSERS[lang] = parser
+    return parser
+
+
 def _classify_lang(rel: str, path: Path) -> str | None:
     name = Path(rel).name
     lower = name.lower()
@@ -48,10 +75,14 @@ def _classify_lang(rel: str, path: Path) -> str | None:
         return "py"
     if suffix == ".gd":
         return "gd"
-    if suffix in (".mjs", ".js", ".ts"):
+    if suffix in (".mjs", ".js", ".ts", ".tsx", ".jsx"):
         return "js"
     if suffix == ".sh":
         return "sh"
+    if suffix == ".sql":
+        return "sql"
+    if suffix in POLYGLOT_EXTS and _get_ts_parser(POLYGLOT_EXTS[suffix]) is not None:
+        return POLYGLOT_EXTS[suffix]
     if not suffix and path.is_file():
         try:
             with path.open("rb") as fh:
@@ -388,6 +419,99 @@ def _parse_makefile(text: str) -> tuple[list[tuple[int, str, str, str]], list[tu
     return [], [], targets
 
 
+def _sql_node_name(node) -> str:
+    for child in node.children:
+        if child.type in ("object_reference", "identifier"):
+            return child.text.decode("utf-8", "replace").strip()
+    return ""
+
+
+def _sql_table_cols(node) -> list[str]:
+    cols: list[str] = []
+    for child in node.children:
+        if child.type == "column_definitions":
+            for item in child.children:
+                if item.type == "column_definition":
+                    tok = item.text.decode("utf-8", "replace").strip().split()
+                    if tok:
+                        cols.append(tok[0])
+    return cols
+
+
+def _parse_sql_ts(text: str, parser) -> list[tuple[int, str, str, str]]:
+    tree = parser.parse(text.encode("utf-8", "replace"))
+    kind_map = {
+        "create_table": "table",
+        "create_view": "view",
+        "create_materialized_view": "view",
+        "create_index": "index",
+        "create_function": "func",
+        "create_type": "type",
+    }
+    symbols: list[tuple[int, str, str, str]] = []
+    stack = [tree.root_node]
+    while stack:
+        node = stack.pop()
+        if node.type in kind_map:
+            name = _sql_node_name(node)
+            if name:
+                line = node.start_point[0] + 1
+                kind = kind_map[node.type]
+                if node.type == "create_table":
+                    cols = _sql_table_cols(node)
+                    sig = _compact(f"CREATE TABLE {name}({', '.join(cols)})" if cols else f"CREATE TABLE {name}")
+                else:
+                    raw = node.text.decode("utf-8", "replace").splitlines()[0]
+                    sig = _compact(raw)
+                symbols.append((line, kind, name, sig))
+            continue
+        stack.extend(reversed(node.children))
+    return symbols
+
+
+def _parse_sql(text: str) -> tuple[list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]]:
+    parser = _get_ts_parser("sql")
+    if parser is not None:
+        return _parse_sql_ts(text, parser), [], []
+    symbols: list[tuple[int, str, str, str]] = []
+    pat = re.compile(
+        r"^\s*CREATE\s+(?:OR\s+REPLACE\s+)?(?:MATERIALIZED\s+|UNIQUE\s+)?"
+        r"(TABLE|VIEW|INDEX|FUNCTION|PROCEDURE|TYPE)\s+(?:IF\s+NOT\s+EXISTS\s+)?"
+        r"([A-Za-z_\"`][A-Za-z0-9_.\"`]*)",
+        re.I,
+    )
+    kind_alias = {"table": "table", "view": "view", "index": "index", "function": "func", "procedure": "func", "type": "type"}
+    for lineno, line in enumerate(text.splitlines(), 1):
+        if m := pat.match(line):
+            kind = kind_alias[m.group(1).lower()]
+            name = m.group(2).strip('"`')
+            symbols.append((lineno, kind, name, _compact(line)))
+    return symbols, [], []
+
+
+def _parse_polyglot_ts(text: str, lang: str) -> tuple[list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]]:
+    parser = _get_ts_parser(lang)
+    if parser is None:
+        return [], [], []
+    class_nodes = frozenset({"struct_item", "enum_item", "trait_item", "class_declaration", "interface_declaration", "type_spec", "class_specifier", "struct_specifier"})
+    func_nodes = frozenset({"function_item", "function_declaration", "method_declaration", "function_definition", "method"})
+    symbols: list[tuple[int, str, str, str]] = []
+    lines = text.splitlines()
+    stack = [parser.parse(text.encode("utf-8", "replace")).root_node]
+    while stack:
+        node = stack.pop()
+        if node.type in class_nodes or node.type in func_nodes:
+            ident = next((c for c in node.children if "identifier" in c.type or c.type == "name"), None)
+            if ident is not None:
+                name = ident.text.decode("utf-8", "replace").strip()
+                ln = node.start_point[0] + 1
+                kind = "class" if node.type in class_nodes else "func"
+                sig = _compact(lines[ln - 1] if 0 < ln <= len(lines) else name)
+                symbols.append((ln, kind, name, sig))
+        stack.extend(reversed(node.children))
+    return symbols, [], []
+
+
 def parse_file(rel: str, path: Path) -> tuple[str, list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]] | None:
     lang = _classify_lang(rel, path)
     if lang is None:
@@ -407,8 +531,12 @@ def parse_file(rel: str, path: Path) -> tuple[str, list[tuple[int, str, str, str
         syms, envs, tgts = _parse_js(text)
     elif lang == "sh":
         syms, envs, tgts = _parse_sh(text)
-    else:
+    elif lang == "sql":
+        syms, envs, tgts = _parse_sql(text)
+    elif lang == "makefile":
         syms, envs, tgts = _parse_makefile(text)
+    else:
+        syms, envs, tgts = _parse_polyglot_ts(text, lang)
     return lang, syms, envs, tgts
 
 
@@ -654,7 +782,7 @@ def cmd_find(args: argparse.Namespace) -> int:
             return 1
         return 2
 
-    if kinds is None or any(k in ("func", "method", "class", "const", "signal", "export") for k in kinds):
+    if kinds is None or any(k in ("func", "method", "class", "const", "signal", "export", "table", "view", "index", "type") for k in kinds):
         for path, line, kind, name, sig in conn.execute("SELECT path, line, kind, name, sig FROM symbols"):
             if kinds and kind not in kinds:
                 continue
@@ -748,7 +876,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_find.add_argument("--repo", default=".")
     p_find.add_argument("--db", default=None)
     p_find.add_argument("query")
-    p_find.add_argument("--kind", choices=("func", "method", "class", "const", "signal", "export", "env", "target"))
+    p_find.add_argument("--kind", choices=("func", "method", "class", "const", "signal", "export", "table", "view", "index", "type", "env", "target"))
     p_find.add_argument("--limit", type=int, default=DEFAULT_LIMIT)
     p_find.set_defaults(func=cmd_find)
 
@@ -773,9 +901,40 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _maybe_reexec_toolchain(argv: list[str]) -> int | None:
+    if os.environ.get("AE_SYMBOL_INDEX_REEXEC") == "1" or "--no-reexec" in argv:
+        return None
+    try:
+        import tree_sitter_language_pack  # noqa: F401
+        return None
+    except ImportError:
+        pass
+    try:
+        tools_dir = Path(__file__).resolve().parent
+        if str(tools_dir) not in sys.path:
+            sys.path.insert(0, str(tools_dir))
+        import toolchain
+        repo_idx = argv.index("--repo") + 1 if "--repo" in argv else -1
+        repo_arg = Path(argv[repo_idx]) if 0 <= repo_idx < len(argv) else Path(".")
+        info = toolchain.doctor(repo=repo_arg)
+        ae_py = info.get("ae_python")
+        if info.get("ready") and ae_py and Path(ae_py).is_file():
+            env = {**os.environ, "AE_SYMBOL_INDEX_REEXEC": "1"}
+            return subprocess.run([ae_py, str(Path(__file__).resolve()), *argv], env=env, check=False).returncode
+    except Exception:
+        return None
+    return None
+
+
 def main(argv: list[str] | None = None) -> int:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    if argv is None:
+        reexec = _maybe_reexec_toolchain(raw_argv)
+        if reexec is not None:
+            return reexec
+    clean_argv = [a for a in raw_argv if a != "--no-reexec"]
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args = parser.parse_args(clean_argv)
     return args.func(args)
 
 

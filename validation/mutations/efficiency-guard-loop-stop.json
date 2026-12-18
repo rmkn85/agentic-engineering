@@ -1,0 +1,10 @@
+{
+  "id": "efficiency-guard-loop-stop",
+  "rule": "Efficiency guard trips LOOP_STOP circuit breaker on 3 consecutive or 2 identical blocks",
+  "file": "tools/efficiency_guard.py",
+  "find": "if blocks >= 3 or same_repeat:",
+  "replace": "if False:",
+  "tests": [
+    "tools.tests.test_efficiency_guard.EfficiencyGuardTests.test_loop_stop_circuit_breaker_on_3_consecutive_or_2_identical_blocks"
+  ]
+}

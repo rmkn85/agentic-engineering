@@ -10,13 +10,20 @@ This does not mean “never let the model inspect code.” It means do not spend
 
 Use the cheapest adequate representation first:
 
-1. **Git metadata** — tracked files, blob IDs, changed paths, rename detection.
-2. **Text search** — `rg`, `git grep`, `fd`/`find`.
-3. **Symbol index** — universal-ctags, LSP, SCIP where available.
-4. **Structural search** — `ast-grep`, compiler/AST tooling.
-5. **Dependency graph** — language-native build/package tools.
-6. **Full file content** — when semantic reasoning actually needs it.
-7. **Broad model-driven exploration** — only when deterministic retrieval cannot narrow the problem.
+1. **Turn-0 Runtime Card & Git metadata** — `repo_card.py` (entrypoints, lint caps, toolchain status), tracked files, blob IDs.
+2. **AST / Symbol / DDL index** — `ast-grep` (`sg`), `symbol_index.py` (functions, classes, env vars, Makefile targets, SQL DDL), universal-ctags, LSP.
+3. **Structured data reduction** — `jq` (JSON), `duckdb` (CSV/TSV/Parquet/SQLite aggregations), `compact_probe.py`.
+4. **Non-code text search** — `rg` only on logs, docs, or single non-code files (never raw `find` or code `rg`).
+5. **Bounded line ranges** — `observation-recall.py` for logs; narrow line slices for source.
+6. **Full file content** — only when semantic reasoning actually needs it.
+
+## Pinned standard toolchain & hooks
+
+- `tools/toolchain.py prepare|doctor`: hash-pinned cross-platform bootstrap (`uv`, `rg`, `jq`, `duckdb`, `ast-grep`, `tree-sitter-language-pack`, `ruff`, `ae-python`). Requires Python 3.12+.
+- `tools/repo_card.py`: Turn-0 runtime card injected by `SessionStart` hooks.
+- `tools/post_edit_check.py`: immediate single-file lint check on `PostToolUse` (silent when clean; compact `file:line:code` on failure).
+- `tools/efficiency_guard.py`: bounded-by-default `PreToolUse` gate requiring `quiet-run --` for unbounded commands, blocking `.venv`/`which` probing, raw `find`/code `rg`, and polling loops, with a 3-strike `LOOP_STOP` circuit breaker and `.agent-cache/hook-incidents.jsonl` logging.
+- `tools/adopt_efficiency.py`: installs/merges all 4 host hook configs and checks readiness in one command.
 
 The model may still need every file for a specific task. In that case the index is still useful **after** the first read, so later reference questions do not force unnecessary rereads.
 

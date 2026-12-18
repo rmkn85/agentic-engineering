@@ -1,0 +1,10 @@
+{
+  "id": "agent-hooks-antigravity-deny",
+  "rule": "Antigravity pre-tool hook emits decision deny when efficiency guard blocks a command",
+  "file": "tools/agent_hooks.py",
+  "find": "return {\"decision\": \"deny\", \"reason\": reason}, 0",
+  "replace": "return {\"decision\": \"allow\", \"reason\": reason}, 0",
+  "tests": [
+    "tools.tests.test_agent_hooks.AgentHooksTests.test_efficiency_hooks_across_antigravity_claude_and_cursor"
+  ]
+}

@@ -110,6 +110,88 @@ class AgentHooksTests(unittest.TestCase):
             self.assertEqual(invoke('Stop'), {'continue': True})
             self.assertTrue(json.loads((root / '.agent/goal-status.json').read_text())['met'])
 
+    def test_efficiency_hooks_across_antigravity_claude_and_cursor(self):
+        def run_cli(host, event, payload, root):
+            return subprocess.run(
+                [sys.executable, str(TOOL), "--host", host, "--event", event, "--root", str(root)],
+                input=json.dumps(payload), capture_output=True, text=True, check=False, timeout=30,
+            )
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            bad_py = root / "bad.py"
+            bad_py.write_text("def broken(:\n", encoding="utf-8")
+
+            # Antigravity: start injects RUNTIME_CARD, pre-tool allows/denies, post-edit -> pre-invoke, stop surfaces incidents.
+            ag_start = run_cli("antigravity", "start", {"cwd": str(root)}, root)
+            self.assertEqual(ag_start.returncode, 0, ag_start.stderr)
+            ag_ctx = json.loads(ag_start.stdout)["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("RUNTIME_CARD", ag_ctx)
+
+            ag_ok = run_cli("antigravity", "pre-tool", {
+                "conversationId": "s1",
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "git status -sb"}},
+            }, root)
+            self.assertEqual(ag_ok.returncode, 0)
+            self.assertEqual(json.loads(ag_ok.stdout), {"decision": "allow"})
+
+            ag_bad = run_cli("antigravity", "pre-tool", {
+                "conversationId": "s1",
+                "toolCall": {"name": "run_command", "args": {"CommandLine": "pytest"}},
+            }, root)
+            self.assertEqual(ag_bad.returncode, 0)
+            self.assertEqual(json.loads(ag_bad.stdout)["decision"], "deny")
+
+            ag_post = run_cli("antigravity", "post-edit", {
+                "conversationId": "s1",
+                "toolCall": {"name": "write_file", "args": {"Path": str(bad_py)}},
+            }, root)
+            self.assertEqual(ag_post.returncode, 0)
+            self.assertEqual(json.loads(ag_post.stdout), {})
+            self.assertTrue((root / ".agent-cache/pending-lint.txt").is_file())
+
+            ag_inv = run_cli("antigravity", "pre-invoke", {"conversationId": "s1"}, root)
+            self.assertEqual(ag_inv.returncode, 0)
+            inv_msg = json.loads(ag_inv.stdout)["injectSteps"][0]["systemMessage"]["systemMessage"]
+            self.assertIn("POST_EDIT_LINT", inv_msg)
+            self.assertFalse((root / ".agent-cache/pending-lint.txt").exists())
+
+            # Claude: pre-tool exit 2 + stderr on deny, post-edit additionalContext.
+            cl_bad = run_cli("claude", "pre-tool", {
+                "session_id": "s2", "tool_name": "Bash", "tool_input": {"command": "which python3"},
+            }, root)
+            self.assertEqual(cl_bad.returncode, 2)
+            self.assertIn("efficiency-guard", cl_bad.stderr)
+
+            cl_post = run_cli("claude", "post-edit", {
+                "session_id": "s2", "tool_name": "Write", "tool_input": {"file_path": str(bad_py)},
+            }, root)
+            self.assertEqual(cl_post.returncode, 0)
+            self.assertIn("POST_EDIT_LINT", json.loads(cl_post.stdout)["hookSpecificOutput"]["additionalContext"])
+
+            # Antigravity Stop surfaces recorded hook-incidents even when repo is clean.
+            bad_py.unlink()
+            (root / ".agent-cache").mkdir(exist_ok=True)
+            (root / ".agent-cache/hook-incidents.jsonl").write_text(
+                json.dumps({"kind": "linter_error", "tool": "ruff", "detail": "boom", "session": "s1"}) + "\n",
+                encoding="utf-8",
+            )
+            ag_stop = run_cli("antigravity", "stop", {"conversationId": "s1"}, root)
+            self.assertEqual(ag_stop.returncode, 0)
+            stop_json = json.loads(ag_stop.stdout)
+            self.assertEqual(stop_json["decision"], "continue")
+            self.assertIn("HOOK_INCIDENTS", stop_json["reason"])
+
+            # Cursor: beforeShellExecution allow and deny.
+            cu_ok = run_cli("cursor", "pre-tool", {"command": "jq .foo data.json"}, root)
+            self.assertEqual(cu_ok.returncode, 0)
+            self.assertEqual(json.loads(cu_ok.stdout), {"permission": "allow"})
+
+            cu_bad = run_cli("cursor", "pre-tool", {"command": "pytest -q"}, root)
+            self.assertEqual(cu_bad.returncode, 0)
+            self.assertEqual(json.loads(cu_bad.stdout)["permission"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main()

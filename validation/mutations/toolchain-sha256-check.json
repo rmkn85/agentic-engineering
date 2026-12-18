@@ -1,0 +1,10 @@
+{
+  "id": "toolchain-sha256-check",
+  "rule": "Toolchain extractor refuses artifacts whose SHA-256 digest does not match toolchain.lock.json",
+  "file": "tools/toolchain.py",
+  "find": "if got != spec[\"sha256\"]:",
+  "replace": "if False:",
+  "tests": [
+    "tools.tests.test_toolchain.ToolchainTests.test_extract_verified_binary_rejects_digest_mismatch_and_traversal"
+  ]
+}

@@ -2,7 +2,7 @@
 
 This opt-in helper rejects stale assignments, unsupported delivery claims and
 unsafe recovery attempts in an **existing canonical task**. It adds no task
-database, service, agent call or command runner. Python 3.9+ and the standard
+database, service, agent call or command runner. Python 3.12+ and the standard
 library are sufficient. Review date: 2026-11-07.
 
 The mechanism is executable; savings remain an engineering hypothesis. The

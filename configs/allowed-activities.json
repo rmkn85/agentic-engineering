@@ -60,6 +60,108 @@
     },
     {
       "command": [
+        "make",
+        "toolchain-doctor"
+      ],
+      "match": "exact"
+    },
+    {
+      "command": [
+        "tools/quiet-run",
+        "--"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/toolchain.py",
+        "doctor"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/toolchain.py",
+        "bin-dir"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/toolchain.py",
+        "env"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/repo_card.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/symbol_index.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/compact_probe.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/telemetry_bin.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/usage_audit.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/post_edit_check.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/efficiency_guard.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/adopt_efficiency.py",
+        "--check"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
+        "python3",
+        "tools/observation-recall.py"
+      ],
+      "match": "prefix"
+    },
+    {
+      "command": [
         "python3",
         "tools/finish_check.py"
       ],

@@ -1,0 +1,10 @@
+{
+  "id": "efficiency-guard-unbounded",
+  "rule": "Efficiency guard rejects unbounded commands without quiet-run",
+  "file": "tools/efficiency_guard.py",
+  "find": "return False, \"unbounded\", msg or \"efficiency-guard: unbounded command\"",
+  "replace": "return True, \"allow\", \"\"",
+  "tests": [
+    "tools.tests.test_efficiency_guard.EfficiencyGuardTests.test_rejects_unbounded_commands_with_quiet_run_instruction"
+  ]
+}

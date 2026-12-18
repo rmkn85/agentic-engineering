@@ -1,0 +1,10 @@
+{
+  "id": "efficiency-guard-probing",
+  "rule": "Efficiency guard forbids which/whereis environment probing",
+  "file": "tools/efficiency_guard.py",
+  "find": "if name in (\"which\", \"whereis\"):",
+  "replace": "if False:",
+  "tests": [
+    "tools.tests.test_efficiency_guard.EfficiencyGuardTests.test_forbids_env_probing_code_grep_find_and_polling_even_inside_quiet_run"
+  ]
+}

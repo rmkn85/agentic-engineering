@@ -256,13 +256,14 @@ Use the [chat handoff contract](../execution/observation-economy.md#chat-handoff
 
 ```text
 Outcome and concrete artifact:
-Owned scope/files:
+Owned scope/files & exact path:line symbol anchors:
+Runtime Card slice (entrypoints, active lint caps):
 Constraints, permissions, and preserved invariants:
 Authoritative inputs and precedence:
 Acceptance: deterministic, runtime, visual, and human boundaries
 Required capability within the worker ceiling:
-Escalate or stop when:
-Return: outcome and consumer acceptance or remaining gap; result, revision/scope, changed artifacts, checks, evidence, limits, open decisions
+Escalate or stop when (including LOOP_STOP / HOOK_ERROR — report immediately, zero workarounds):
+Return: outcome and consumer acceptance or remaining gap; result, revision/scope, changed artifacts, checks, evidence, limits, open decisions; no polling
 ```
 
 For 3D, level, or presentation work, include any frozen simulation/interaction behavior, approved references, target scenes or viewpoints, resource/performance bounds, and perceptual judgment that remains human-owned. Put detailed evidence in a retrievable artifact and keep the return about that artifact. For example:

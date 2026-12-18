@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Portable, dependency-free canonical task views. Python 3.9+."""
+"""Portable, dependency-free canonical task views. Python 3.12+."""
 import argparse
 import hashlib
 import importlib.util

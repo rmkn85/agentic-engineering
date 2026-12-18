@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Opt-in task authority, evidence and recovery gates. Python 3.9+, no commands from data."""
+"""Opt-in task authority, evidence and recovery gates. Python 3.12+, no commands from data."""
 import argparse
 import hashlib
 import json

@@ -28,6 +28,11 @@
         "hooks": [
           {
             "type": "command",
+            "command": "python3 \"$(git rev-parse --show-toplevel)/tools/agent_hooks.py\" --host codex --event pre-tool",
+            "timeout": 10
+          },
+          {
+            "type": "command",
             "command": "root=$(git rev-parse --show-toplevel) && exec \"$root/scripts/agent-cmd-guard.sh\" --hook; printf '%s\\n' 'Supply-chain guard unavailable.' >&2; exit 2",
             "timeout": 5
           }

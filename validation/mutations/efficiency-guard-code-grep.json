@@ -1,0 +1,10 @@
+{
+  "id": "efficiency-guard-code-grep",
+  "rule": "Efficiency guard forbids raw code grep in favor of ast-grep or symbol_index",
+  "file": "tools/efficiency_guard.py",
+  "find": "if CODE_EXT_RE.search(joined) or not _is_allowed_rg_target(args):",
+  "replace": "if False:",
+  "tests": [
+    "tools.tests.test_efficiency_guard.EfficiencyGuardTests.test_forbids_env_probing_code_grep_find_and_polling_even_inside_quiet_run"
+  ]
+}

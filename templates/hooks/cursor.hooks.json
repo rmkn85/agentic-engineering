@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "python3 \"{{AE_TOOLS}}/agent_hooks.py\" --host cursor --event start"
+      }
+    ],
+    "beforeShellExecution": [
+      {
+        "command": "python3 \"{{AE_TOOLS}}/agent_hooks.py\" --host cursor --event pre-tool",
+        "failClosed": true
+      }
+    ]
+  }
+}

@@ -151,8 +151,8 @@ def setup(name, pin, source, run):
             pending.rename(source)
     verified_source(source, pin)
     if name == "graphify":
-        if sys.version_info < (3, 10):
-            raise ValueError("Graphify needs Python 3.10+; core make check still supports 3.9+")
+        if sys.version_info < (3, 12):
+            raise ValueError("Graphify and core tools require Python 3.12+")
         if not interpreter(source).exists():
             run([sys.executable, "-m", "venv", str(source / ".venv")])
         # Editable install binds execution to the checked source, not an unrelated PATH binary.
