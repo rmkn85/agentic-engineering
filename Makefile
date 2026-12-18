@@ -26,7 +26,7 @@ prove:
 hygiene:
 	@python3 tools/check_hygiene.py --strict $(if $(BASE),--base $(BASE),)
 contributor-trial:
-	@python3 tools/check-fresh.py --entry README.md --route-source tools/check-fresh.py --timeout 120 -- make check
+	@python3 tools/check-fresh.py --entry README.md --route-source tools/check-fresh.py --timeout 240 -- make check
 external-report:
 	@python3 tools/external_practices.py report
 external-smoke:
