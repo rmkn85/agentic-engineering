@@ -1,0 +1,68 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "b854fb712a31e3beaaddd7fd82dbfbdcb5b1e6373d65df25b0e4f42e6e8e9515",
+    "failure_sha256": "6d1f4f4fb22e1f2f095bd3204ce70396a38e4eee7ddd7a256eac14e2a9a84f10",
+    "frame": {
+      "criteria": [
+        {
+          "id": "C01",
+          "requirement": "Standardize the baseline Python requirement to 3.12+ across all active tools, package/lock metadata, runtime checks, and active documentation without leaving stale <3.12 requirements or conflicts.",
+          "check": "Inspect pyproject.toml, uv.lock, active Python scripts/entrypoints, CI/tooling configs, and active documentation for Python version constraints; verify >=3.12 (or 3.12+) is declared consistently with no active <3.12 specifiers or instructions, and verify tools/tests reject or fail clearly on Python <3.12 while passing under Python 3.12+."
+        },
+        {
+          "id": "C02",
+          "requirement": "Provide a single opinionated, cross-platform, offline toolchain pinned via SHA-256 digests and uv.lock covering all eight named components (uv, rg, jq, duckdb, ast-grep, offline tree-sitter-language-pack, ruff, ae-python), failing closed on checksum mismatch or missing pins rather than falling back to unverified host binaries or network downloads.",
+          "check": "Inspect the toolchain lock/manifest and uv.lock to confirm exact versions and SHA-256 digests across declared OS/architecture targets for all 8 components; run verification and grammar/AST/SQL/lint commands in a network-disabled/offline environment (isolated PATH, no PyPI/download access) to prove offline execution including tree-sitter-language-pack grammars; mutate a recorded SHA-256 or lock entry in a test and verify non-zero fail-closed exit before execution."
+        },
+        {
+          "id": "C03",
+          "requirement": "Eliminate repeated shell environment probing (.venv, which, ls, directory scanning) by providing a compact Turn-0 runtime card and repository entrypoint surface, enforced via runtime guards/hooks that intercept redundant probing commands.",
+          "check": "Generate or inspect the Turn-0 runtime card for a repository and confirm it accurately lists repository entrypoints, pinned ae-python/tool locations, and compact layout orientation; feed redundant shell probing commands (e.g., 'which python', 'ls -la', '.venv' scans) to the pre-command hook/guard and verify they are blocked or redirected with a compact pointer to the runtime card/entrypoints."
+        },
+        {
+          "id": "C04",
+          "requirement": "Provide deterministic code and SQL DDL discovery using repository manifests and a deterministic AST/symbol/DDL index (rather than raw rg and find text sweeps), and enforce guard checks against raw rg/find source and DDL scanning.",
+          "check": "Run the discovery/index commands twice against fixture multi-language source files, manifests, and SQL DDL files (tables/columns/views/indexes) and verify identical, deterministic structured symbol/AST/DDL outputs without relying on raw rg/find sweeps; feed raw 'rg' and 'find' discovery commands over source/DDL paths into the pre-command hook and verify blocking or deterministic redirection to the index/manifest workflow."
+        },
+        {
+          "id": "C05",
+          "requirement": "Run noisy test suites, multi-line JSON tool probes (e.g., ffprobe), compiler banners, and verbose shell output through quiet-run to emit a compact 1-line verdict and scratch log path while preserving exit codes, and enforce hook guards against un-quieted noisy command patterns.",
+          "check": "Execute both passing and failing verbose commands (500+ output lines, multi-line JSON probe output, compiler banner output) via quiet-run; verify stdout emits a compact 1-line verdict pointing to an existing scratch log containing full output, exit status matches the underlying command, and repo working tree stays clean; simulate direct un-quieted noisy test/probe commands through the pre-command hook and verify enforcement/rejection or wrapping."
+        },
+        {
+          "id": "C06",
+          "requirement": "Enforce bounded command execution (finite timeout/execution limits) and prohibit manual background polling (sleep, status loops, tail -f/polling) via native lifecycle hooks in favor of reactive completion notifications.",
+          "check": "Submit polling and unbounded commands ('sleep 10', shell/Python sleep loops, 'while ... do ... done' status polls, 'tail -f') to the pre-command lifecycle hook and verify deterministic rejection with guidance toward reactive completion notifications; verify bounded timeout/execution enforcement terminates or prevents unbounded hangs with a non-silent failure verdict."
+        },
+        {
+          "id": "C07",
+          "requirement": "Trigger immediate single-file static lint and complexity cap checks (via pinned ruff/checkers) directly after file writes or edits so monolithic functions and lint violations surface on the write turn with compact actionable diagnostics rather than causing multi-turn trial-and-error loops.",
+          "check": "Trigger post-write/post-edit hook execution on (a) a clean Python file, (b) a single file containing a function exceeding the configured complexity cap and/or lint rule, and (c) a non-lintable or deleted path; verify only the target file is checked with fast single-file invocation, (a) and (c) succeed cleanly without crashing, and (b) immediately surfaces compact rule/line/complexity diagnostics."
+        },
+        {
+          "id": "C08",
+          "requirement": "Stop retry loops and hook failures loudly rather than silently passing through: hook errors, missing dependencies, or repeated guard blocks beyond threshold must emit explicit persistent incident records and halt execution to report to the user or coordinator.",
+          "check": "Simulate (a) an internal hook failure (malformed payload, missing pinned tool, or raised exception) and (b) consecutive repeated blocked commands exceeding the retry threshold within a session; verify (a) fails closed with an explicit error and written incident record rather than exiting 0/silently passing, and (b) trips a retry-loop stop state, writes a structured incident record (timestamp, trigger, block count/history), and emits an explicit halt/report directive preventing further retries."
+        },
+        {
+          "id": "C09",
+          "requirement": "Support all four agent harnesses (Antigravity, Claude Code, Codex, Cursor) with valid native lifecycle hook bindings and honest, tested coverage of each harness's actual capabilities without silently dropping enforcement or inventing unsupported harness schemas.",
+          "check": "Inspect generated/shipped configurations and schema tests for Antigravity, Claude Code, Codex, and Cursor; validate each config against its harness schema/parser, run hook simulation tests for every supported lifecycle event per harness, and verify any harness-specific native capability difference is explicitly documented and enforced through supported hooks/entrypoints rather than unverified claims."
+        },
+        {
+          "id": "C10",
+          "requirement": "Enforce all runtime economy, discovery, lint, and hook wiring across supported harnesses without inflating always-loaded ambient guidance beyond the repository's guidance budget.",
+          "check": "Measure ambient/always-loaded instruction size (line/byte/token budget and repository guidance-budget check) before and after full integration/adoption across supported harnesses; verify ambient guidance remains strictly at or below the configured budget cap while detailed protocols/indexes/cards remain out-of-band or on-demand."
+        },
+        {
+          "id": "C11",
+          "requirement": "Ship a single-command repository adopter that wires the toolchain, hooks, and harness configs idempotently without overwriting or corrupting pre-existing guard rules or custom harness hooks.",
+          "check": "Run the single-command adopter against (a) a clean repository, (b) a repository with pre-existing custom guard rules, existing hook entries, and custom AGENTS.md/harness configs, and (c) a second invocation on the already-adopted repository; verify required artifacts exist in (a), all pre-existing custom rules/hooks in (b) remain preserved without overwrite/clobbering, and (c) is idempotent with zero duplicate hook/rule entries or budget growth."
+        }
+      ],
+      "discrepancies": []
+    }
+  },
+  "sha256": "1ada5f593b91d12702b26ee8d4e91c6b9cdcf5c8e1a4b12655e3cb71b22bbcc1"
+}

@@ -1,0 +1,36 @@
+{
+  "base": "e0b229a2473a269036627cd8b91e3df237869249",
+  "failure_evidence": "validation/reviews/efficiency-enforcement/evidence.md",
+  "files": {
+    ".agents/hooks.json": "7ed76bcbd295d824b483023a2f33fc87f82d96390ed48106d4270ddeaefe78a3",
+    ".claude/settings.json": "b0b6f7ee7fb826ab5e011ebe752abba675cff92400aeea31e25a05b3efc6c5e2",
+    ".codex/hooks.json": "1d7812ebc7abae0fc06c356ce099c3d743cec4277f986eb5e4f99fc2d7bd466a",
+    ".cursor/hooks.json": "c658443bf06abdd5f328abad1beb25c1194d88f3c29204df6d93d1b3451d5ba3",
+    "Makefile": "f40b44209a89ad81f97df0e2b29010649d4ed231de8520a85fb6de006da71a98",
+    "configs/allowed-activities.json": "fc1513a2365b3e408fefab35d98ddb8436cd47874d0cdf4fbcdde152abeba07f",
+    "tools/adopt_efficiency.py": "cbb3c972d6f03cb953d6adc254dc838126043a6c81769a91cc0f5e2a68614375",
+    "tools/agent_hooks.py": "78be87f485eee4d1bfd95c3f1c081625c3b85af9e59286edb31ed2e0d42560c6",
+    "tools/compact_probe.py": "28d2f631a0825e0f1a165d9e303e624e8fb67a2f9dff67bac8459d6fef729b54",
+    "tools/efficiency_guard.py": "21d3c463bcddd8e9ddd09bad24a344bec9a0d61285e0dceaa78b77cba737b9cd",
+    "tools/outcome_control.py": "c4583c1c01df82951edce497fc704d7af7ff0b954f26c70d3b03a914690aa4ea",
+    "tools/post_edit_check.py": "7bbec7978c80ef5e073f2a2581da350c637df11229b510341bded589f458dda8",
+    "tools/quiet-run": "c61d9da0ce864ac30f67cb5234c5163a832f979a6215af034276ee85da6e73d5",
+    "tools/repo_card.py": "d5e964decd4011a5d14c088741e2c1dedf8c5baed22132f8faded18b2c660ec1",
+    "tools/symbol_index.py": "9811b8f4e493ffcc329d38e447615e6607063fb1a9dcb4cda39a31a35d53ec86",
+    "tools/toolchain.py": "12d5072f7e85acbb87e7ae77873a949849f2acc306e75c4b09e1e03d27deea2f"
+  },
+  "framing": "validation/reviews/efficiency-enforcement/frame.json",
+  "input_hashes": {
+    "failure_evidence": "6d1f4f4fb22e1f2f095bd3204ce70396a38e4eee7ddd7a256eac14e2a9a84f10",
+    "framing": "d8f0a31472a9032adaaa03089330605b5bead70bb62dd38d9368453d0e0d5549",
+    "request": "b854fb712a31e3beaaddd7fd82dbfbdcb5b1e6373d65df25b0e4f42e6e8e9515"
+  },
+  "report": {
+    "path": "validation/reviews/efficiency-enforcement/report.md",
+    "sha256": "ca3954f10f7155b91524ef538c57b035d9ad04e5a4b0571fcb976bee9385b416"
+  },
+  "request": "validation/reviews/efficiency-enforcement/request.md",
+  "schema": "methodology-review/v1",
+  "scope": "Independent review of Python 3.12+ pinned toolchain, efficiency guards, 4-host hooks, finite timeouts, and idempotent adopter.",
+  "verdict": "accepted"
+}

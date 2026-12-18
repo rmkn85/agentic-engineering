@@ -1,0 +1,3 @@
+# Request
+
+Enforce runtime token economy, deterministic code discovery, and single-file lint feedback across supported agent harnesses (Antigravity, Claude Code, Codex, Cursor) without inflating ambient guidance beyond budget. Standardize the baseline Python requirement to 3.12+ across active tools and documentation, provide one opinionated SHA-256 and `uv.lock` pinned cross-platform offline toolchain (`uv`, `rg`, `jq`, `duckdb`, `ast-grep`, offline `tree-sitter-language-pack`, `ruff`, `ae-python`), enforce bounded command execution via native lifecycle hooks, stop retry loops loudly rather than silently bypassing failures, and ship a single-command adopter for repositories without overwriting existing guard rules.
