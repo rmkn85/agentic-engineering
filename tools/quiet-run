@@ -62,11 +62,11 @@ start_ns="$(date +%s%N)"
 
 set +e
 if command -v timeout >/dev/null 2>&1; then
-  timeout --kill-after=5 "$TIMEOUT_SECS" "$@" >"$log" 2>&1
+  timeout --kill-after=5 "$TIMEOUT_SECS" bash -c 'exec -- "$@"' _ "$@" >"$log" 2>&1
   code=$?
 else
   python3 - "$TIMEOUT_SECS" "$log" "$@" <<'PY'
-import subprocess, sys
+import errno, subprocess, sys
 timeout_s, log_path, *cmd = sys.argv[1:]
 with open(log_path, "wb") as sink:
     try:
@@ -74,6 +74,12 @@ with open(log_path, "wb") as sink:
         raise SystemExit(proc.returncode)
     except subprocess.TimeoutExpired:
         raise SystemExit(124)
+    except FileNotFoundError as exc:
+        sink.write(f"{exc}\n".encode("utf-8"))
+        raise SystemExit(127)
+    except OSError as exc:
+        sink.write(f"{exc}\n".encode("utf-8"))
+        raise SystemExit(127 if exc.errno in (errno.ENOENT, errno.ENAMETOOLONG, errno.ENOTDIR) else 126)
 PY
   code=$?
 fi
