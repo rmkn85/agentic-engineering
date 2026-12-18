@@ -39,7 +39,10 @@ class EfficiencyGuardTests(unittest.TestCase):
             "git diff --stat",
             "git log --oneline -n 10",
             "git add tools/a.py && git commit -m 'msg'",
-            "ffprobe -v error -of json clip.mp4 | jq '.format.duration'",
+            "ffprobe -v error -of json clip.mp4 | jq -r '.format.duration'",
+            "ffprobe -v error -of json clip.mp4 | ae-jq '.format'",
+            "ae-jq '.selected' audit.json",
+            "jq -c '.selected' audit.json",
             "cat metrics.csv | duckdb -c 'SELECT count(*) FROM read_csv_auto(\"/dev/stdin\")'",
             "rg -n 'FAIL' .agent-cache/logs/run1/full.log",
             "git commit -m 'fix while sleep issue'",
@@ -52,6 +55,17 @@ class EfficiencyGuardTests(unittest.TestCase):
                 ok, reason = self._eval(cmd)
                 self.assertTrue(ok, f"{cmd} rejected: {reason}")
 
+    def test_rejects_bare_pretty_jq(self):
+        for cmd in (
+            "jq '.selected' audit.json",
+            "jq --arg k -r '.' audit.json",
+            "ffprobe -v error -of json clip.mp4 | jq '.format'",
+        ):
+            with self.subTest(cmd=cmd):
+                ok, reason = self._eval(cmd, session=f"jq-{hash(cmd)}")
+                self.assertFalse(ok)
+                self.assertIn("verbose_jq", reason)
+
     def test_rejects_unbounded_commands_with_quiet_run_instruction(self):
         unbounded = (
             "pytest -q",
@@ -61,7 +75,7 @@ class EfficiencyGuardTests(unittest.TestCase):
             "git status",
             "git diff",
             "cat big.log",
-            "pytest -q | jq .",
+            "pytest -q | ae-jq .",
             "true | pytest -q | head -n 5",
             "python3 /tmp/untrusted/symbol_index.py",
         )

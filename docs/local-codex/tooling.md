@@ -12,7 +12,7 @@ Use the cheapest adequate representation first:
 
 1. **Turn-0 Runtime Card & Git metadata** — `repo_card.py` (entrypoints, lint caps, toolchain status), tracked files, blob IDs.
 2. **AST / Symbol / DDL index** — `ast-grep` (`sg`), `symbol_index.py` (functions, classes, env vars, Makefile targets, SQL DDL), universal-ctags, LSP.
-3. **Structured data reduction** — `jq` (JSON), `duckdb` (CSV/TSV/Parquet/SQLite aggregations), `compact_probe.py`.
+3. **Structured data reduction** — `ae-jq` (auto-TSV, smart float rounding, bounded spill logs; drop-in `jq`), `duckdb` (CSV/TSV/Parquet/SQLite aggregations), `compact_probe.py`.
 4. **Non-code text search** — `rg` only on logs, docs, or single non-code files (never raw `find` or code `rg`).
 5. **Bounded line ranges** — `observation-recall.py` for logs; narrow line slices for source.
 6. **Full file content** — only when semantic reasoning actually needs it.

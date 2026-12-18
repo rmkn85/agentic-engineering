@@ -33,9 +33,10 @@ BOUNDED_PYTHON_TOOLS = frozenset({
     "efficiency_guard.py", "guard_command.py", "instruction-footprint.py",
     "docs_result_cache.py", "blind_review.py", "external_practices.py",
     "knowledge.py", "build.py", "check-fresh.py", "lifecycle_inventory.py",
+    "ae_jq.py",
 })
 BOUNDED_DIRECT_BINS = frozenset({
-    "quiet-run", "ast-grep", "sg", "jq", "duckdb",
+    "quiet-run", "ast-grep", "sg", "jq", "ae-jq", "duckdb",
     "mkdir", "rm", "cp", "mv", "touch", "chmod", "ln", "cd", "echo", "printf", "true", "false",
 })
 BOUNDED_MAKE_TARGETS = frozenset({
@@ -53,9 +54,11 @@ POLL_HEADS = frozenset({"ls", "tail", "head", "ps", "pgrep", "stat", "cat", "top
 INTERPRETERS = re.compile(r"^(?:python(?:\d+(?:\.\d+)*)?|ae-python)$")
 SHELLS = frozenset({"bash", "sh", "zsh", "dash", "ksh", "fish"})
 LOG_RECALL_PREFIXES = (".agent-cache/", "/tmp/")
-PIPE_DATA_PRODUCERS = frozenset({"ffprobe", "cat", "sqlite3", "jq", "duckdb"})
+PIPE_DATA_PRODUCERS = frozenset({"ffprobe", "cat", "sqlite3", "jq", "ae-jq", "duckdb"})
 PYTHON_VALUE_FLAGS = frozenset({"-W", "-X", "-Q"})
 XARGS_VALUE_FLAGS = frozenset({"-n", "-P", "-I", "-L", "-d", "-E", "-J", "-s", "-a"})
+_JQ_TWO_ARG_FLAGS = frozenset({"--arg", "--argjson", "--rawfile", "--slurpfile"})
+_JQ_ONE_ARG_FLAGS = frozenset({"-f", "--from-file", "-L", "--library-path", "--indent"})
 
 
 def _ae_quiet_run(ae_root: Path) -> str:
@@ -448,6 +451,37 @@ def _group_pipelines(simple_cmds: list[tuple[list[str], str]]) -> list[list[tupl
     return groups
 
 
+def _is_compact_jq(args: list[str]) -> bool:
+    idx = 0
+    while idx < len(args):
+        tok = args[idx]
+        if tok == "--":
+            return False
+        if tok in _JQ_TWO_ARG_FLAGS:
+            idx += 3
+            continue
+        if tok in _JQ_ONE_ARG_FLAGS:
+            idx += 2
+            continue
+        if tok in ("--raw-output", "--compact-output", "--join-output", "--version", "-V", "--help", "-h"):
+            return True
+        if tok.startswith("-") and not tok.startswith("--") and any(ch in tok[1:] for ch in ("r", "c", "j")):
+            return True
+        idx += 1
+    return False
+
+
+def _check_verbose_jq(pipeline: list[tuple[list[str], str]]) -> str | None:
+    for raw_words, _ in pipeline:
+        words = guard_command.unwrap(list(raw_words), {})
+        if words and PurePosixPath(words[0]).name == "jq" and not _is_compact_jq(words[1:]):
+            return (
+                "efficiency-guard (verbose_jq): pretty-printed jq wastes tokens; "
+                "use `ae-jq` (auto TSV/rounding/row-cap) or pass `jq -c` / `jq -r`."
+            )
+    return None
+
+
 def _is_reduction_pipeline(pipeline: list[tuple[list[str], str]], repo_cfg: dict, ae_root: Path) -> bool:
     if len(pipeline) <= 1:
         return False
@@ -455,7 +489,7 @@ def _is_reduction_pipeline(pipeline: list[tuple[list[str], str]], repo_cfg: dict
     last_name = PurePosixPath(last_words[0]).name if last_words else ""
     first_words = guard_command.unwrap(list(pipeline[0][0]), {})
     first_name = PurePosixPath(first_words[0]).name if first_words else ""
-    if last_name in ("jq", "duckdb"):
+    if last_name in ("ae-jq", "jq", "duckdb"):
         if len(pipeline) != 2:
             return False
         head_ok, _ = _is_bounded_stage(pipeline[0][0], repo_cfg, ae_root)
@@ -489,6 +523,8 @@ def _evaluate_command_text(command: str, repo_cfg: dict, ae_root: Path) -> tuple
             forbidden = _check_hard_forbidden(words, before)
             if forbidden:
                 return False, forbidden[0], f"efficiency-guard ({forbidden[0]}): {forbidden[1]}"
+        if verbose_jq := _check_verbose_jq(pipeline):
+            return False, "verbose_jq", verbose_jq
         if _is_reduction_pipeline(pipeline, repo_cfg, ae_root):
             continue
         for words, _ in pipeline:

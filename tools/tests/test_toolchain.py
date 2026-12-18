@@ -140,6 +140,8 @@ class ToolchainTests(unittest.TestCase):
             self.assertTrue(ready["ready"])
             self.assertIn("sg", ready["tools"])
             self.assertIn("ae-python", ready["tools"])
+            self.assertIn("ae-jq", ready["tools"])
+            self.assertTrue((Path(res1["bin_dir"]).parent / "lib" / "ae_jq.py").is_file())
 
     def test_zip_dot_slash_member_and_ae_python_wrapper_and_ae_root_cache_discovery(self):
         zip_bytes = _make_zip([("./uv.exe", b"mz-dot-slash")])

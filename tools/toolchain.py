@@ -266,7 +266,39 @@ def _expected_bin_names(lock_data: dict, plat: str) -> list[str]:
     names = [spec["targets"][plat]["binary_name"] for spec in lock_data["tools"].values()]
     names.extend(f"{t}{ext}" for t in VENV_TOOLS)
     names.append("ae-python.cmd" if is_win else "ae-python")
+    names.append("ae-jq.cmd" if is_win else "ae-jq")
     return names
+
+
+def _install_ae_jq(tc_dir: Path, bin_dir: Path, is_win: bool) -> dict[str, str]:
+    src = AE_ROOT / "tools" / "ae_jq.py"
+    if not src.is_file():
+        raise ToolchainError(f"Missing ae_jq.py source: {src}")
+    lib_dir = tc_dir / "lib"
+    lib_dir.mkdir(parents=True, exist_ok=True)
+    lib_dst = lib_dir / "ae_jq.py"
+    shutil.copy2(src, lib_dst)
+    dst = bin_dir / ("ae-jq.cmd" if is_win else "ae-jq")
+    if dst.exists() or dst.is_symlink():
+        dst.unlink()
+    if is_win:
+        wrapper = b'@echo off\r\nset "AE_JQ_BIN=%~dp0jq.exe"\r\n"%~dp0..\\venv\\Scripts\\python.exe" "%~dp0..\\lib\\ae_jq.py" %*\r\n'
+    else:
+        wrapper = b'#!/bin/sh\nDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nAE_JQ_BIN="$DIR/jq" exec "$DIR/ae-python" "$DIR/../lib/ae_jq.py" "$@"\n'
+    _write_executable(dst, wrapper)
+    return {"ae_jq.py": _sha256_file(lib_dst)}
+
+
+def _check_ae_jq_lib(tc_dir: Path, receipt: dict) -> bool:
+    lib_file = tc_dir / "lib" / "ae_jq.py"
+    recorded = receipt.get("lib", {})
+    if not isinstance(recorded, dict) or not lib_file.is_file():
+        return False
+    cur_sha = _sha256_file(lib_file)
+    if cur_sha != recorded.get("ae_jq.py"):
+        return False
+    src = AE_ROOT / "tools" / "ae_jq.py"
+    return not src.is_file() or cur_sha == _sha256_file(src)
 
 
 def _check_ready_receipt(tc_dir: Path, lock_sha: str, lock_data: dict, plat: str) -> dict | None:
@@ -279,7 +311,7 @@ def _check_ready_receipt(tc_dir: Path, lock_sha: str, lock_data: dict, plat: str
         return None
     if receipt.get("schema") != READY_SCHEMA or receipt.get("lock_sha256") != lock_sha:
         return None
-    if receipt.get("platform") != plat:
+    if receipt.get("platform") != plat or not _check_ae_jq_lib(tc_dir, receipt):
         return None
     venv_py = tc_dir / "venv" / ("Scripts/python.exe" if plat.startswith("windows_") else "bin/python")
     if not venv_py.is_file():
@@ -345,6 +377,7 @@ def prepare(
     else:
         wrapper = b'#!/bin/sh\nDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nexec "$DIR/../venv/bin/python" "$@"\n'
     _write_executable(py_dst, wrapper)
+    lib_hashes = _install_ae_jq(tc_dir, bin_dir, is_win)
 
     binaries = {name: _sha256_file(bin_dir / name) for name in _expected_bin_names(lock_data, plat_key)}
     receipt = {
@@ -354,6 +387,7 @@ def prepare(
         "bin_dir": str(bin_dir),
         "venv_dir": str(venv_dir),
         "binaries": binaries,
+        "lib": lib_hashes,
     }
     (tc_dir / "ready.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
     return {"status": "ready", "cached": False, **receipt}

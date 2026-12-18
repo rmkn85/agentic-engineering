@@ -191,9 +191,17 @@ class AgentHooksTests(unittest.TestCase):
             self.assertIn("HOOK_INCIDENTS", stop_json["reason"])
 
             # Cursor: beforeShellExecution allow and deny.
-            cu_ok = run_cli("cursor", "pre-tool", {"command": "jq .foo data.json"}, root)
+            cu_ok = run_cli("cursor", "pre-tool", {"command": "ae-jq .foo data.json"}, root)
             self.assertEqual(cu_ok.returncode, 0)
             self.assertEqual(json.loads(cu_ok.stdout), {"permission": "allow"})
+
+            cu_jqc = run_cli("cursor", "pre-tool", {"command": "jq -c .foo data.json"}, root)
+            self.assertEqual(cu_jqc.returncode, 0)
+            self.assertEqual(json.loads(cu_jqc.stdout), {"permission": "allow"})
+
+            cu_jq_bad = run_cli("cursor", "pre-tool", {"command": "jq .foo data.json"}, root)
+            self.assertEqual(cu_jq_bad.returncode, 0)
+            self.assertEqual(json.loads(cu_jq_bad.stdout)["permission"], "deny")
 
             cu_bad = run_cli("cursor", "pre-tool", {"command": "pytest -q"}, root)
             self.assertEqual(cu_bad.returncode, 0)

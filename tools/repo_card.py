@@ -227,9 +227,9 @@ def format_card(card: dict) -> str:
         f"TOOLCHAIN: {tc_line}",
         f"LINT_CAPS: {caps_line}",
         f"NAV: ast-grep(sg) | python3 {ae}/symbol_index.py find|outline --repo .",
-        f"DATA: jq | duckdb | python3 {ae}/compact_probe.py dir|media",
+        f"DATA: ae-jq (auto-TSV/rounded jq) | duckdb | python3 {ae}/compact_probe.py dir|media",
         f"EXEC: {ae}/quiet-run -- <cmd> | {ae}/observation-recall.py",
-        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/symbol_index for code/DDL, jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling loops; report hook blocks/errors immediately.",
+        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/symbol_index for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling loops; report hook blocks/errors immediately.",
     ]
     return "\n".join(lines)
 

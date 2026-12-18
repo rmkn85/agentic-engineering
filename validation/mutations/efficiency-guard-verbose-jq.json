@@ -1,0 +1,10 @@
+{
+  "id": "efficiency-guard-verbose-jq",
+  "rule": "Efficiency guard rejects bare pretty-printed jq in favor of ae-jq or jq -c/-r",
+  "file": "tools/efficiency_guard.py",
+  "find": "if verbose_jq := _check_verbose_jq(pipeline):",
+  "replace": "if False:",
+  "tests": [
+    "tools.tests.test_efficiency_guard.EfficiencyGuardTests.test_rejects_bare_pretty_jq"
+  ]
+}

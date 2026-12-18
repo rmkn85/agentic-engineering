@@ -55,4 +55,4 @@ toolchain-prepare:
 toolchain-smoke:
 	@python3 tools/toolchain.py prepare
 	@python3 tools/toolchain.py doctor
-	@python3 -c 'import json, pathlib, subprocess, sys; info = json.loads(subprocess.check_output([sys.executable, "tools/toolchain.py", "doctor", "--json"], text=True)); b = pathlib.Path(info["bin_dir"]); [subprocess.run([str(b / t), "--version"], check=True) for t in ("uv", "rg", "jq", "duckdb", "ast-grep", "ruff")]; subprocess.run([str(b / "ae-python"), "tools/symbol_index.py", "build", "--repo", "."], check=True)'
+	@python3 -c 'import json, pathlib, subprocess, sys; info = json.loads(subprocess.check_output([sys.executable, "tools/toolchain.py", "doctor", "--json"], text=True)); b = pathlib.Path(info["bin_dir"]); [subprocess.run([str(b / t), "--version"], check=True) for t in ("uv", "rg", "jq", "ae-jq", "duckdb", "ast-grep", "ruff")]; subprocess.run([str(b / "ae-python"), "tools/symbol_index.py", "build", "--repo", "."], check=True)'
