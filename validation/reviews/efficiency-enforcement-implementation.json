@@ -6,7 +6,7 @@
     ".claude/settings.json": "b0b6f7ee7fb826ab5e011ebe752abba675cff92400aeea31e25a05b3efc6c5e2",
     ".codex/hooks.json": "1d7812ebc7abae0fc06c356ce099c3d743cec4277f986eb5e4f99fc2d7bd466a",
     ".cursor/hooks.json": "c658443bf06abdd5f328abad1beb25c1194d88f3c29204df6d93d1b3451d5ba3",
-    "Makefile": "f40b44209a89ad81f97df0e2b29010649d4ed231de8520a85fb6de006da71a98",
+    "Makefile": "c479e584de854a30fab22cf520aedcaa8831376d2e0a916bc50be87b379aa517",
     "configs/allowed-activities.json": "fc1513a2365b3e408fefab35d98ddb8436cd47874d0cdf4fbcdde152abeba07f",
     "tools/adopt_efficiency.py": "cbb3c972d6f03cb953d6adc254dc838126043a6c81769a91cc0f5e2a68614375",
     "tools/agent_hooks.py": "78be87f485eee4d1bfd95c3f1c081625c3b85af9e59286edb31ed2e0d42560c6",
@@ -27,7 +27,7 @@
   },
   "report": {
     "path": "validation/reviews/efficiency-enforcement/report.md",
-    "sha256": "ca3954f10f7155b91524ef538c57b035d9ad04e5a4b0571fcb976bee9385b416"
+    "sha256": "66bb1baa5df249e0da5a0941cfde34e9d464665f80d20fafccf2204c8efbf743"
   },
   "request": "validation/reviews/efficiency-enforcement/request.md",
   "schema": "methodology-review/v1",
