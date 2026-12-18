@@ -190,6 +190,24 @@ class AgentHooksTests(unittest.TestCase):
             self.assertEqual(stop_json["decision"], "continue")
             self.assertIn("HOOK_INCIDENTS", stop_json["reason"])
 
+            # Repeating stop without continuationActive must exit cleanly (no infinite loop).
+            ag_stop_repeat = run_cli("antigravity", "stop", {"conversationId": "s1"}, root)
+            self.assertEqual(ag_stop_repeat.returncode, 0)
+            self.assertEqual(json.loads(ag_stop_repeat.stdout), {})
+
+            # A new incident re-triggers continuation once, then exits cleanly again.
+            with (root / ".agent-cache/hook-incidents.jsonl").open("a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"kind": "hook_error", "tool": "guard", "detail": "boom2", "session": "s1"}) + "\n")
+            ag_stop_new = run_cli("antigravity", "stop", {"conversationId": "s1"}, root)
+            self.assertEqual(ag_stop_new.returncode, 0)
+            new_json = json.loads(ag_stop_new.stdout)
+            self.assertEqual(new_json["decision"], "continue")
+            self.assertIn("HOOK_INCIDENTS (2)", new_json["reason"])
+
+            ag_stop_done = run_cli("antigravity", "stop", {"conversationId": "s1"}, root)
+            self.assertEqual(ag_stop_done.returncode, 0)
+            self.assertEqual(json.loads(ag_stop_done.stdout), {})
+
             # Cursor: beforeShellExecution allow and deny.
             cu_ok = run_cli("cursor", "pre-tool", {"command": "ae-jq .foo data.json"}, root)
             self.assertEqual(cu_ok.returncode, 0)

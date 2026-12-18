@@ -244,6 +244,59 @@ def pre_invoke(root: Path) -> dict:
     return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
 
 
+def _incidents_digest(incidents: list[dict]) -> str:
+    return hashlib.sha256(json.dumps(incidents, sort_keys=True).encode("utf-8")).hexdigest()
+
+
+def _load_hook_state(root: Path) -> dict:
+    path = root / ".agent-cache" / "hook-state.json"
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _incident_seen(root: Path, host: str, session: str, digest: str) -> bool:
+    entry = _load_hook_state(root).get(f"stop:{host}:{session}")
+    return isinstance(entry, dict) and entry.get("reported_digest") == digest
+
+
+def _mark_incident_seen(root: Path, host: str, session: str, digest: str) -> None:
+    try:
+        cache = root / ".agent-cache"
+        cache.mkdir(parents=True, exist_ok=True)
+        state = _load_hook_state(root)
+        state[f"stop:{host}:{session}"] = {"reported_digest": digest}
+        (cache / "hook-state.json").write_text(json.dumps(state, sort_keys=True), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def _incident_summary(incidents: list[dict], suffix: str) -> str:
+    last = incidents[-1]
+    source = last.get("tool") or last.get("event")
+    detail = last.get("detail") or last.get("reason")
+    return f"HOOK_INCIDENTS ({len(incidents)}): {last.get('kind')} in {source}: {detail}. {suffix}"
+
+
+def _stop_antigravity(root: Path, session: str, event: dict, response: dict, incidents: list[dict]) -> dict:
+    if response.get("decision") == "block":
+        reason = response.get("reason", "Finish gate unmet.")
+        if incidents:
+            reason = f"{reason} | HOOK_INCIDENTS ({len(incidents)}): see .agent-cache/hook-incidents.jsonl."
+        return {"decision": "continue", "reason": reason}
+    if not incidents or event.get("continuationActive"):
+        return {}
+    digest = _incidents_digest(incidents)
+    if _incident_seen(root, "antigravity", session, digest):
+        return {}
+    _mark_incident_seen(root, "antigravity", session, digest)
+    return {"decision": "continue", "reason": _incident_summary(incidents, "Acknowledge and report to the user.")}
+
+
 def stop(root: Path, event: dict, host: str = "codex") -> dict:
     result = invoke("finish_check.py", root, "--hook", event=event)
     if result.returncode:
@@ -252,34 +305,23 @@ def stop(root: Path, event: dict, host: str = "codex") -> dict:
     if not isinstance(response, dict):
         raise ValueError("finish gate returned no object")
 
-    incidents = _recent_incidents(root, _session_id(event))
+    session = _session_id(event)
+    incidents = _recent_incidents(root, session)
     if host == "antigravity":
-        if response.get("decision") == "block":
-            reason = response.get("reason", "Finish gate unmet.")
-            if incidents:
-                reason = f"{reason} | HOOK_INCIDENTS ({len(incidents)}): see .agent-cache/hook-incidents.jsonl."
-            return {"decision": "continue", "reason": reason}
-        if incidents and not event.get("continuationActive"):
-            last = incidents[-1]
-            return {
-                "decision": "continue",
-                "reason": (
-                    f"HOOK_INCIDENTS ({len(incidents)}): {last.get('kind')} in {last.get('tool')}: "
-                    f"{last.get('detail') or last.get('reason')}. Acknowledge and report to the user."
-                ),
-            }
-        return {}
+        return _stop_antigravity(root, session, event, response, incidents)
 
     if incidents:
-        last = incidents[-1]
-        inc_msg = (
-            f"HOOK_INCIDENTS ({len(incidents)}): {last.get('kind')} in "
-            f"{last.get('tool') or last.get('event')}: {last.get('detail') or last.get('reason')}. "
-            "Acknowledge and report to the user before finishing."
+        inc_msg = _incident_summary(incidents, "Acknowledge and report to the user before finishing.")
+        digest = _incidents_digest(incidents)
+        already = bool(
+            event.get("stop_hook_active")
+            or event.get("continuationActive")
+            or _incident_seen(root, host, session, digest)
         )
         if response.get("decision") == "block":
             response["reason"] = f"{response.get('reason', 'Finish gate unmet.')} | {inc_msg}"
-        elif not (event.get("stop_hook_active") or event.get("continuationActive")):
+        elif not already:
+            _mark_incident_seen(root, host, session, digest)
             return {"decision": "block", "reason": inc_msg}
         else:
             notice = f"Hook incidents recorded ({len(incidents)}): see .agent-cache/hook-incidents.jsonl."

@@ -102,7 +102,10 @@ def load_lock(lock_path: Path = LOCK_JSON, uv_lock_path: Path = UV_LOCK) -> tupl
     data = json.loads(raw_json.decode("utf-8"))
     if data.get("schema") != "agent-toolchain-lock/v1" or not isinstance(data.get("tools"), dict):
         raise ToolchainError("Invalid configs/toolchain.lock.json schema")
-    combined = _sha256_bytes(raw_json + b"\n" + raw_uv)
+    parts = [raw_json, raw_uv]
+    if lock_path == LOCK_JSON and (ae_jq_src := AE_ROOT / "tools" / "ae_jq.py").is_file():
+        parts.append(ae_jq_src.read_bytes())
+    combined = _sha256_bytes(b"\n".join(parts))
     return data, combined
 
 

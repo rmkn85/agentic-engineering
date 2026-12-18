@@ -8,6 +8,7 @@ import json
 import math
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -84,27 +85,47 @@ def _split_args(argv: list[str]) -> tuple[dict[str, Any], list[str]]:
     jq_args: list[str] = []
     idx = 0
     while idx < len(argv):
-        if argv[idx] == "--":
+        tok = argv[idx]
+        if tok in ("--", "--args", "--jsonargs"):
             jq_args.extend(argv[idx:])
             break
+        if tok in _JQ_TWO_ARG_FLAGS:
+            jq_args.extend(argv[idx : idx + 3])
+            idx += 3
+            continue
+        if tok in _JQ_ONE_ARG_FLAGS:
+            jq_args.extend(argv[idx : idx + 2])
+            idx += 2
+            continue
         consumed = _consume_wrapper_flag(argv, idx, opts)
         if consumed is not None:
             idx = consumed
             continue
-        jq_args.append(argv[idx])
+        jq_args.append(tok)
         idx += 1
     if opts["max_lines"] <= 0 or opts["max_bytes"] <= 0 or opts["timeout_s"] <= 0:
         raise ValueError("--max-lines, --max-bytes, and --timeout must be positive")
     return opts, jq_args
 
 
-def _scan_jq_flags(jq_args: list[str]) -> tuple[bool, bool]:
-    raw_mode = False
-    info_mode = False
+def _jq_flag_modes(tok: str) -> tuple[bool, bool, bool]:
+    if tok in ("--raw-output", "--raw-output0", "--join-output"):
+        return True, False, False
+    if tok == "--compact-output":
+        return False, True, False
+    if tok in ("--version", "-V", "--help", "-h"):
+        return False, False, True
+    if tok.startswith("-") and not tok.startswith("--"):
+        return ("r" in tok[1:] or "j" in tok[1:]), ("c" in tok[1:]), False
+    return False, False, False
+
+
+def _scan_jq_flags(jq_args: list[str]) -> tuple[bool, bool, bool]:
+    raw_mode = compact_mode = info_mode = False
     idx = 0
     while idx < len(jq_args):
         tok = jq_args[idx]
-        if tok == "--":
+        if tok in ("--", "--args", "--jsonargs"):
             break
         if tok in _JQ_TWO_ARG_FLAGS:
             idx += 3
@@ -112,14 +133,11 @@ def _scan_jq_flags(jq_args: list[str]) -> tuple[bool, bool]:
         if tok in _JQ_ONE_ARG_FLAGS:
             idx += 2
             continue
-        if tok in ("--raw-output", "--join-output"):
-            raw_mode = True
-        elif tok in ("--version", "-V", "--help", "-h"):
-            info_mode = True
-        elif tok.startswith("-") and not tok.startswith("--") and ("r" in tok[1:] or "j" in tok[1:]):
-            raw_mode = True
+        if not (tok.startswith(("-L", "-f")) and len(tok) > 2):
+            r, c, info = _jq_flag_modes(tok)
+            raw_mode, compact_mode, info_mode = raw_mode or r, compact_mode or c, info_mode or info
         idx += 1
-    return raw_mode, info_mode
+    return raw_mode, compact_mode, info_mode
 
 
 def _resolve_jq_bin() -> str:
@@ -152,6 +170,8 @@ def _fmt_float_str(val: float, round_digits: int | None) -> str:
         return "0"
     if abs(val) < 10.0 ** (-round_digits):
         return f"{val:.3g}"
+    if abs(val) >= 1e15:
+        return f"{val:.6g}"
     rounded = round(val, round_digits)
     if rounded.is_integer():
         return str(int(rounded))
@@ -169,6 +189,8 @@ def _round_json(obj: Any, round_digits: int | None) -> Any:
             return 0
         if abs(obj) < 10.0 ** (-round_digits):
             return float(f"{obj:.3g}")
+        if abs(obj) >= 1e15:
+            return obj
         rounded = round(obj, round_digits)
         return int(rounded) if rounded.is_integer() else rounded
     if isinstance(obj, list):
@@ -219,7 +241,12 @@ def _tabular_cols(rows: list[Any]) -> list[str]:
 
 
 def _render_tsv(cols: list[str], rows: list[dict[str, Any]], keys: list[str] | None, round_digits: int | None) -> str:
-    header = (["key"] + cols) if keys is not None else cols
+    escaped_cols = [_fmt_cell(col, round_digits) for col in cols]
+    if keys is not None:
+        key_label = next((c for c in ("key", "_key", "_row_key", "_id") if c not in cols), "_key")
+        header = [key_label] + escaped_cols
+    else:
+        header = escaped_cols
     lines = ["\t".join(header)]
     for idx, row in enumerate(rows):
         cells = [_fmt_cell(row.get(col, _MISSING), round_digits) for col in cols]
@@ -277,7 +304,7 @@ def _format_values(values: list[Any], round_digits: int | None, force_json: bool
     return "".join(_compact_json(v, round_digits) + "\n" for v in values)
 
 
-def _spill_and_truncate(text: str, opts: dict[str, Any], elapsed_ms: int) -> str:
+def _spill_and_truncate(text: str, opts: dict[str, Any], elapsed_ms: int, exit_code: int = 0) -> str:
     raw_bytes = text.encode("utf-8")
     all_lines = text.splitlines()
     max_lines = opts["max_lines"]
@@ -286,7 +313,7 @@ def _spill_and_truncate(text: str, opts: dict[str, Any], elapsed_ms: int) -> str
         return text
 
     stamp = dt.datetime.now(dt.UTC).strftime("%Y%m%dT%H%M%SZ")
-    bundle = opts["log_dir"] / f"{stamp}-ae-jq-{os.getpid()}"
+    bundle = opts["log_dir"] / f"{stamp}-ae-jq-{os.getpid()}-{os.urandom(3).hex()}"
     bundle.mkdir(parents=True, exist_ok=True)
     full_log = bundle / "full.log"
     manifest_path = bundle / "manifest.json"
@@ -295,11 +322,11 @@ def _spill_and_truncate(text: str, opts: dict[str, Any], elapsed_ms: int) -> str
     manifest = {
         "schema": "quiet-run-diagnostic-v2",
         "bundle_id": bundle.name,
-        "status": "PASS",
+        "status": "PASS" if exit_code == 0 else "FAIL",
         "status_scope": "process-exit",
         "substantive_verdict": "unassessed",
         "command": "ae-jq",
-        "exit_code": 0,
+        "exit_code": exit_code,
         "elapsed_ms": elapsed_ms,
         "evidence": [{
             "id": "full-log",
@@ -314,11 +341,17 @@ def _spill_and_truncate(text: str, opts: dict[str, Any], elapsed_ms: int) -> str
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
+    footer_tpl = f"... +{len(all_lines)} more lines (total_lines={len(all_lines)} total_bytes={len(raw_bytes)} log={full_log} manifest={manifest_path})\n"
+    body_budget = max(0, max_bytes - len(footer_tpl.encode("utf-8")))
     kept: list[str] = []
     used_bytes = 0
     for line in all_lines[:max_lines]:
         line_bytes = len((line + "\n").encode("utf-8"))
-        if kept and used_bytes + line_bytes > max_bytes:
+        if used_bytes + line_bytes > body_budget:
+            if not kept and body_budget > 1:
+                clipped = line.encode("utf-8")[: body_budget - 1].decode("utf-8", errors="ignore")
+                if clipped:
+                    kept.append(clipped)
             break
         kept.append(line)
         used_bytes += line_bytes
@@ -340,6 +373,30 @@ def _parse_json_lines(stdout: str) -> list[Any] | None:
     return parsed
 
 
+def _run_jq_bounded(cmd: list[str], timeout_s: float) -> tuple[int, str, str] | None:
+    proc = subprocess.Popen(
+        cmd,
+        stdin=sys.stdin,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        start_new_session=(os.name != "nt"),
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout_s)
+        return proc.returncode, out, err
+    except subprocess.TimeoutExpired:
+        if os.name != "nt":
+            try:
+                os.killpg(proc.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        else:
+            proc.kill()
+        proc.communicate()
+        return None
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         opts, jq_args = _split_args(list(sys.argv[1:] if argv is None else argv))
@@ -348,36 +405,37 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ae-jq: {exc}", file=sys.stderr)
         return 2
 
-    raw_flag, info_mode = _scan_jq_flags(jq_args)
+    raw_flag, compact_flag, info_mode = _scan_jq_flags(jq_args)
     raw_mode = opts["raw"] or raw_flag
     cmd = [jq_bin]
     if not info_mode:
-        cmd.append("-r" if raw_mode and not raw_flag else "-c")
-        if raw_mode and not raw_flag:
+        if opts["raw"] and not raw_flag:
+            cmd.append("-r")
+        if not compact_flag:
             cmd.append("-c")
     cmd.extend(jq_args)
 
     t0 = time.monotonic()
-    try:
-        proc = subprocess.run(cmd, stdin=sys.stdin, capture_output=True, text=True, timeout=opts["timeout_s"], check=False)
-    except subprocess.TimeoutExpired:
+    res = _run_jq_bounded(cmd, opts["timeout_s"])
+    if res is None:
         print(f"ae-jq: TIMEOUT after {opts['timeout_s']}s", file=sys.stderr)
         return 124
+    rc, stdout, stderr = res
     elapsed_ms = round((time.monotonic() - t0) * 1000)
 
-    if proc.stderr:
-        sys.stderr.write(proc.stderr)
-    if info_mode or not proc.stdout:
-        sys.stdout.write(proc.stdout)
-        return proc.returncode
-    if raw_mode:
-        sys.stdout.write(_spill_and_truncate(proc.stdout, opts, elapsed_ms))
-        return proc.returncode
+    if stderr:
+        sys.stderr.write(stderr)
+    if info_mode or not stdout:
+        sys.stdout.write(stdout)
+        return rc
+    if raw_mode or (compact_flag and not opts["force_json"]):
+        sys.stdout.write(_spill_and_truncate(stdout, opts, elapsed_ms, rc))
+        return rc
 
-    values = _parse_json_lines(proc.stdout)
-    formatted = proc.stdout if values is None else _format_values(values, opts["round_digits"], opts["force_json"])
-    sys.stdout.write(_spill_and_truncate(formatted, opts, elapsed_ms))
-    return proc.returncode
+    values = _parse_json_lines(stdout)
+    formatted = stdout if values is None else _format_values(values, opts["round_digits"], opts["force_json"])
+    sys.stdout.write(_spill_and_truncate(formatted, opts, elapsed_ms, rc))
+    return rc
 
 
 if __name__ == "__main__":

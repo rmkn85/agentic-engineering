@@ -455,7 +455,7 @@ def _is_compact_jq(args: list[str]) -> bool:
     idx = 0
     while idx < len(args):
         tok = args[idx]
-        if tok == "--":
+        if tok in ("--", "--args", "--jsonargs"):
             return False
         if tok in _JQ_TWO_ARG_FLAGS:
             idx += 3
@@ -463,7 +463,10 @@ def _is_compact_jq(args: list[str]) -> bool:
         if tok in _JQ_ONE_ARG_FLAGS:
             idx += 2
             continue
-        if tok in ("--raw-output", "--compact-output", "--join-output", "--version", "-V", "--help", "-h"):
+        if tok.startswith(("-L", "-f")) and len(tok) > 2:
+            idx += 1
+            continue
+        if tok in ("--raw-output", "--raw-output0", "--compact-output", "--join-output", "--version", "-V", "--help", "-h"):
             return True
         if tok.startswith("-") and not tok.startswith("--") and any(ch in tok[1:] for ch in ("r", "c", "j")):
             return True

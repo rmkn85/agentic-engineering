@@ -48,6 +48,10 @@ class ToolchainTests(unittest.TestCase):
     def test_lock_files_valid_and_multiplatform(self):
         data, lock_sha = toolchain.load_lock()
         self.assertEqual(len(lock_sha), 64)
+        without_ae_jq = hashlib.sha256(
+            toolchain.LOCK_JSON.read_bytes() + b"\n" + toolchain.UV_LOCK.read_bytes()
+        ).hexdigest()
+        self.assertNotEqual(lock_sha, without_ae_jq)
         for tool in ("uv", "rg", "jq", "duckdb"):
             targets = data["tools"][tool]["targets"]
             for plat in ("linux_x86_64", "linux_aarch64", "darwin_arm64", "darwin_x86_64", "windows_x86_64"):

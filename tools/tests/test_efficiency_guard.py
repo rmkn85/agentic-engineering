@@ -43,6 +43,7 @@ class EfficiencyGuardTests(unittest.TestCase):
             "ffprobe -v error -of json clip.mp4 | ae-jq '.format'",
             "ae-jq '.selected' audit.json",
             "jq -c '.selected' audit.json",
+            "jq --raw-output0 '.name' audit.json",
             "cat metrics.csv | duckdb -c 'SELECT count(*) FROM read_csv_auto(\"/dev/stdin\")'",
             "rg -n 'FAIL' .agent-cache/logs/run1/full.log",
             "git commit -m 'fix while sleep issue'",
@@ -59,6 +60,10 @@ class EfficiencyGuardTests(unittest.TestCase):
         for cmd in (
             "jq '.selected' audit.json",
             "jq --arg k -r '.' audit.json",
+            "jq -n '$ARGS.positional' --args -r foo",
+            "jq -n '$ARGS.json' --jsonargs -c 1",
+            "jq -Lsrc '.' audit.json",
+            "jq -fr audit.json",
             "ffprobe -v error -of json clip.mp4 | jq '.format'",
         ):
             with self.subTest(cmd=cmd):

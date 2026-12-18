@@ -4,6 +4,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -147,11 +148,79 @@ class AeJqTests(unittest.TestCase):
 
     def test_timeout_returns_124(self):
         fake = self.root / "slow_jq"
-        fake.write_text("#!/usr/bin/env python3\nimport time\ntime.sleep(10)\n", encoding="utf-8")
+        pid_file = self.root / "child.pid"
+        fake.write_text(
+            "#!/usr/bin/env python3\n"
+            "import subprocess, sys, time\n"
+            f"p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(15)'])\n"
+            f"open({str(pid_file)!r}, 'w').write(str(p.pid))\n"
+            "time.sleep(15)\n",
+            encoding="utf-8",
+        )
         fake.chmod(0o755)
-        res = self._run("--timeout", "0.3", ".", stdin="{}", extra_env={"AE_JQ_BIN": str(fake)})
+        res = self._run("--timeout", "0.4", ".", stdin="{}", extra_env={"AE_JQ_BIN": str(fake)})
         self.assertEqual(res.returncode, 124)
         self.assertIn("TIMEOUT", res.stderr)
+        if os.name != "nt" and pid_file.is_file():
+            child_pid = int(pid_file.read_text(encoding="utf-8").strip())
+            alive = True
+            deadline = time.monotonic() + 1.0
+            while alive and time.monotonic() < deadline:
+                try:
+                    os.kill(child_pid, 0)
+                    stat_path = Path(f"/proc/{child_pid}/stat")
+                    if stat_path.is_file() and stat_path.read_text(encoding="utf-8").split()[2] == "Z":
+                        alive = False
+                        break
+                except (ProcessLookupError, FileNotFoundError):
+                    alive = False
+                    break
+                time.sleep(0.02)
+            self.assertFalse(alive, f"orphaned grandchild PID {child_pid} stayed alive")
+
+    def test_review_regressions_compact_flag_arg_values_big_floats_headers_and_bytes(self):
+        arr = json.dumps([{"a": 1, "b": 0.123456}, {"a": 2, "b": 3.0}])
+        c_out = self._run("-c", ".", stdin=arr)
+        self.assertEqual(c_out.stdout, '[{"a":1,"b":0.123456},{"a":2,"b":3.0}]\n')
+        c_long = self._run("--compact-output", "-n", "0.1 + 0.2")
+        self.assertEqual(c_long.stdout, "0.30000000000000004\n")
+
+        arg_json = self._run("--arg", "k", "--json", "{($k): .a}", stdin='{"a":7}')
+        self.assertEqual(arg_json.stdout, "--json=7\n")
+        arg_raw = self._run("--arg", "k", "--raw", "{($k): .a}", stdin='{"a":7}')
+        self.assertEqual(arg_raw.stdout, "--raw=7\n")
+        raw0 = self._run("--raw-output0", ".name", stdin='{"name":"alpha"}')
+        self.assertEqual(raw0.stdout, "alpha\x00")
+
+        big = self._run("-n", "1e25")
+        self.assertIn("e+", big.stdout)
+        self.assertNotIn("905969664", big.stdout)
+        big_json = self._run("--json", "-n", '{"big":1e25}')
+        self.assertIn("1e+25", big_json.stdout)
+
+        hdr_map = json.dumps({"r1": {"key": "k1", "a\tb": 1}, "r2": {"key": "k2", "a\tb": 2}})
+        hdr_out = self._run(".", stdin=hdr_map)
+        self.assertTrue(hdr_out.stdout.startswith("_key\tkey\ta\\tb\n"), repr(hdr_out.stdout))
+
+        huge_line = json.dumps({"blob": "x" * 20000})
+        s1 = self._run("--max-bytes", "500", ".", stdin=huge_line)
+        s2 = self._run("--max-bytes", "500", ".", stdin=huge_line)
+        self.assertLessEqual(len(s1.stdout.encode("utf-8")), 500)
+        m1 = s1.stdout.strip().splitlines()[-1].split("manifest=", 1)[1].rstrip(")")
+        m2 = s2.stdout.strip().splitlines()[-1].split("manifest=", 1)[1].rstrip(")")
+        self.assertNotEqual(m1, m2)
+
+        fail_spill = self._run("--max-lines", "2", "-e", ".", stdin=json.dumps([{"a": i} for i in range(10)]))
+        self.assertEqual(fail_spill.returncode, 0)
+        self.assertEqual(json.loads(Path(fail_spill.stdout.strip().splitlines()[-1].split("manifest=", 1)[1].rstrip(")")).read_text())["exit_code"], 0)
+        fake_fail = self.root / "fail_jq"
+        fake_fail.write_text("#!/usr/bin/env python3\nimport sys\nprint('\\n'.join(f'line-{i}' for i in range(10)))\nsys.exit(3)\n", encoding="utf-8")
+        fake_fail.chmod(0o755)
+        f_res = self._run("--max-lines", "2", "-r", ".", stdin="{}", extra_env={"AE_JQ_BIN": str(fake_fail)})
+        self.assertEqual(f_res.returncode, 3)
+        fm = json.loads(Path(f_res.stdout.strip().splitlines()[-1].split("manifest=", 1)[1].rstrip(")")).read_text())
+        self.assertEqual(fm["status"], "FAIL")
+        self.assertEqual(fm["exit_code"], 3)
 
 
 if __name__ == "__main__":
