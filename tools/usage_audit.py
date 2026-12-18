@@ -10,6 +10,10 @@ import re
 import shlex
 import sys
 
+MIN_PYTHON = (3, 12)
+if sys.version_info < MIN_PYTHON:
+    raise SystemExit("usage_audit.py requires Python 3.12+")
+
 READ_TOOLS = frozenset({"read_file", "view_file", "view_file_outline", "read"})
 WRITE_TOOLS = frozenset({
     "edit_file", "write_file", "replace_file_content", "multi_replace_file_content",

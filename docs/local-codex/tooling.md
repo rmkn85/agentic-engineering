@@ -24,6 +24,7 @@ Use the cheapest adequate representation first:
 - `tools/post_edit_check.py`: immediate single-file lint check on `PostToolUse` (silent when clean; compact `file:line:code` on failure).
 - `tools/efficiency_guard.py`: bounded-by-default `PreToolUse` gate requiring `quiet-run --` for unbounded commands, blocking `.venv`/`which` probing, raw `find`/code `rg`, and polling loops, with a 3-strike `LOOP_STOP` circuit breaker and `.agent-cache/hook-incidents.jsonl` logging.
 - `tools/adopt_efficiency.py`: installs/merges all 4 host hook configs and checks readiness in one command.
+  - **Host capability matrix:** Antigravity (`SessionStart`, `PreToolUse`, `PostToolUse` via `PreInvocation` `.agent-cache/pending-lint.txt` queue, `Stop`), Claude Code (`SessionStart`, `PreToolUse`, synchronous `PostToolUse`, `Stop`), Codex (`SessionStart`, `PreToolUse`, `Stop`; relies on `quiet-run`/explicit post-edit checks because Codex lacks native `PostToolUse`), Cursor (`sessionStart`, `beforeShellExecution`; relies on `quiet-run` and manual finish check because Cursor v1 hooks lack `PostToolUse`/`Stop`).
 
 The model may still need every file for a specific task. In that case the index is still useful **after** the first read, so later reference questions do not force unnecessary rereads.
 

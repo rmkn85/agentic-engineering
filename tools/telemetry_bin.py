@@ -11,6 +11,10 @@ import struct
 import sys
 from pathlib import Path
 
+MIN_PYTHON = (3, 12)
+if sys.version_info < MIN_PYTHON:
+    raise SystemExit("telemetry_bin.py requires Python 3.12+")
+
 MAGIC = b"ATB1"
 VERSION = 1
 HEADER_STRUCT = struct.Struct("<4sI")

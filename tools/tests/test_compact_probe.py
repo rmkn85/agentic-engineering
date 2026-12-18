@@ -184,6 +184,17 @@ class CompactProbeTests(unittest.TestCase):
         self.assertEqual(res_noprobe.returncode, 1)
         self.assertEqual(res_noprobe.stdout.strip(), "FAIL present.mp4 reason=ffprobe_not_found")
 
+    def test_run_enforces_finite_timeout_and_records_timeout(self):
+        log_dir = self.root / "logs"
+        res = self.run_cli(
+            "run", "--log-dir", str(log_dir), "--timeout", "0.5", "--",
+            sys.executable, "-c", "import time; time.sleep(10)",
+        )
+        self.assertEqual(res.returncode, 124)
+        self.assertIn("FAIL code=124 timeout_s=0.5 ", res.stdout)
+        log_path = Path(res.stdout.split("log=", 1)[1].strip())
+        self.assertIn("TIMEOUT after 0.5s", log_path.read_text(encoding="utf-8"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A deliberately bounded, local Codex settings activity (Python 3.11+)."""
+"""A deliberately bounded, local Codex settings activity (Python 3.12+)."""
 import copy
 import hashlib
 import json
@@ -64,7 +64,7 @@ def string_end(text, start):
 
 def transform(original, hint):
     if tomllib is None:
-        raise Rejected('codex-settings activity requires Python 3.11+ (tomllib)')
+        raise Rejected('codex-settings activity requires Python 3.12+ (tomllib)')
     if not isinstance(hint, str) or not hint.strip() or len(hint.encode('utf-8')) > 65536:
         raise Rejected('hint must be nonempty UTF-8 text of at most 65536 bytes')
     text = original.decode('utf-8')
@@ -275,7 +275,7 @@ def main(arguments=None):
     try:
         activity, value = parse_activity(sys.argv[1:] if arguments is None else arguments)
         if tomllib is None:
-            raise Rejected('codex-settings activity requires Python 3.11+ (tomllib)')
+            raise Rejected('codex-settings activity requires Python 3.12+ (tomllib)')
         config = Path.home() / '.codex' / 'config.toml'
         cache = Path(tempfile.gettempdir()) / ('codex-settings-' + str(os.getuid()))
         if activity == 'codex-settings-plan':

@@ -55,6 +55,22 @@ def _merge_antigravity(target_path: Path, template: dict) -> dict:
     return current
 
 
+def _merge_grouped_events(existing: list, incoming: list, marker: str = "agent_hooks.py") -> list:
+    if not isinstance(existing, list):
+        return list(incoming)
+    preserved: list = []
+    for group in existing:
+        if not isinstance(group, dict):
+            continue
+        if isinstance(group.get("hooks"), list):
+            kept = [h for h in group["hooks"] if not (isinstance(h, dict) and marker in json.dumps(h))]
+            if kept:
+                preserved.append({**group, "hooks": kept})
+        elif marker not in json.dumps(group):
+            preserved.append(group)
+    return list(incoming) + preserved
+
+
 def _merge_claude_or_codex(target_path: Path, template: dict) -> dict:
     current = json.loads(target_path.read_text(encoding="utf-8")) if target_path.is_file() else {}
     if not isinstance(current, dict):
@@ -64,7 +80,7 @@ def _merge_claude_or_codex(target_path: Path, template: dict) -> dict:
 
     for event in ("SessionStart", "PreInvocation", "Stop"):
         if event in tpl_hooks:
-            hooks[event] = _merge_hook_entries(hooks.get(event, []), tpl_hooks[event])
+            hooks[event] = _merge_grouped_events(hooks.get(event, []), tpl_hooks[event])
 
     for event in ("PreToolUse", "PostToolUse"):
         if event not in tpl_hooks:

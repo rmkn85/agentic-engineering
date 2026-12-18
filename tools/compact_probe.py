@@ -13,6 +13,10 @@ import subprocess
 import sys
 import time
 
+MIN_PYTHON = (3, 12)
+if sys.version_info < MIN_PYTHON:
+    raise SystemExit("compact_probe.py requires Python 3.12+")
+
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
@@ -164,14 +168,26 @@ def cmd_run(args: argparse.Namespace) -> int:
         print(f"compact_probe: invalid regex: {exc}", file=sys.stderr)
         return 2
 
+    timeout_s = float(args.timeout)
+    if timeout_s <= 0:
+        print("compact_probe: --timeout must be > 0", file=sys.stderr)
+        return 64
+
     bundle = _create_bundle_dir(Path(args.log_dir), cmd[0])
     full_log = bundle / "full.log"
     excerpt_log = bundle / "failure-excerpt.log"
     manifest_path = bundle / "manifest.json"
 
+    timed_out = False
     t0 = time.monotonic()
     with full_log.open("wb") as sink:
-        proc = subprocess.run(cmd, stdout=sink, stderr=subprocess.STDOUT, check=False)
+        try:
+            proc = subprocess.run(cmd, stdout=sink, stderr=subprocess.STDOUT, timeout=timeout_s, check=False)
+            rc = proc.returncode
+        except subprocess.TimeoutExpired:
+            timed_out = True
+            rc = 124
+            sink.write(f"\ncompact_probe TIMEOUT after {timeout_s}s\n".encode("utf-8"))
     ms = int(round((time.monotonic() - t0) * 1000))
 
     raw_bytes = full_log.read_bytes()
@@ -180,6 +196,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     log_lines = raw_bytes.count(b"\n") + (1 if raw_bytes and not raw_bytes.endswith(b"\n") else 0)
 
     failed_checks: list[str] = []
+    if timed_out:
+        failed_checks.append(f"timeout:{timeout_s}s")
     for pat in expect_res:
         if not pat.search(log_text):
             failed_checks.append(f"missing:{pat.pattern}")
@@ -188,7 +206,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             failed_checks.append(f"forbidden:{pat.pattern}")
 
     checks_ok = not failed_checks
-    passed = proc.returncode == 0 and checks_ok
+    passed = rc == 0 and checks_ok
     status = "PASS" if passed else "FAIL"
 
     evidence: list[dict] = []
@@ -225,7 +243,8 @@ def cmd_run(args: argparse.Namespace) -> int:
         "status_scope": "process-exit",
         "substantive_verdict": "unassessed",
         "command": Path(cmd[0]).name,
-        "exit_code": proc.returncode,
+        "exit_code": rc,
+        "timeout_s": timeout_s,
         "elapsed_ms": ms,
         "checks": {
             "ok": checks_ok,
@@ -236,8 +255,9 @@ def cmd_run(args: argparse.Namespace) -> int:
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     check_tag = "ok" if checks_ok else "fail"
-    print(f"{status} code={proc.returncode} ms={ms} bytes={len(raw_bytes)} checks={check_tag} log={full_log}")
-    return proc.returncode if proc.returncode != 0 else (0 if checks_ok else 1)
+    t_tag = f" timeout_s={timeout_s}" if timed_out else ""
+    print(f"{status} code={rc}{t_tag} ms={ms} bytes={len(raw_bytes)} checks={check_tag} log={full_log}")
+    return rc if rc != 0 else (0 if checks_ok else 1)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -259,6 +279,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_run = sub.add_parser("run", help="Execute command quietly with SHA-256 log and regex checks")
     p_run.add_argument("--log-dir", default=".agent-cache/logs")
+    p_run.add_argument("--timeout", type=float, default=60.0)
     p_run.add_argument("--expect-match", action="append", default=[])
     p_run.add_argument("--forbid-match", action="append", default=[])
     p_run.add_argument("--strip-regex", action="append", default=[])

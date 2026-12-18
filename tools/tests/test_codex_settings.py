@@ -16,7 +16,7 @@ SPEC.loader.exec_module(settings)
 CONFIG = b'''# private original\nmodel = "saved-model" # retain\nmodel_reasoning_effort = "high"\nmodel_auto_compact_token_limit = 180000 # keep this comment\napproval_policy = "on-request"\nsandbox_mode = "workspace-write"\n[features]\nunrelated = true\n[features.multi_agent_v2]\nmulti_agent_mode_hint_text = "old hint" # retain hint comment\n[profiles.review]\nmodel = "another saved model"\n'''
 
 
-@unittest.skipIf(settings.tomllib is None, 'optional settings activity requires Python 3.11+ tomllib')
+@unittest.skipIf(settings.tomllib is None, 'optional settings activity requires Python 3.12+ tomllib')
 class SettingsTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -313,5 +313,5 @@ class ParserTests(unittest.TestCase):
 
     def test_clear_dependency_failure_without_install(self):
         with patch.object(settings, 'tomllib', None):
-            with self.assertRaisesRegex(settings.Rejected, 'Python 3.11'):
+            with self.assertRaisesRegex(settings.Rejected, 'Python 3.12'):
                 settings.transform(b'', 'hint')

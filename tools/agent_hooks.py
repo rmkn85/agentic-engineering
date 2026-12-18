@@ -271,9 +271,20 @@ def stop(root: Path, event: dict, host: str = "codex") -> dict:
         return {}
 
     if incidents:
-        notice = f"Hook incidents recorded ({len(incidents)}): see .agent-cache/hook-incidents.jsonl."
-        existing = response.get("systemMessage")
-        response["systemMessage"] = f"{existing} | {notice}" if existing else notice
+        last = incidents[-1]
+        inc_msg = (
+            f"HOOK_INCIDENTS ({len(incidents)}): {last.get('kind')} in "
+            f"{last.get('tool') or last.get('event')}: {last.get('detail') or last.get('reason')}. "
+            "Acknowledge and report to the user before finishing."
+        )
+        if response.get("decision") == "block":
+            response["reason"] = f"{response.get('reason', 'Finish gate unmet.')} | {inc_msg}"
+        elif not (event.get("stop_hook_active") or event.get("continuationActive")):
+            return {"decision": "block", "reason": inc_msg}
+        else:
+            notice = f"Hook incidents recorded ({len(incidents)}): see .agent-cache/hook-incidents.jsonl."
+            existing = response.get("systemMessage")
+            response["systemMessage"] = f"{existing} | {notice}" if existing else notice
     return response
 
 
@@ -323,12 +334,23 @@ def _error_response(host: str, event_name: str, error: Exception) -> tuple[dict,
         print(msg, file=sys.stderr)
         return {"decision": "block", "reason": msg}, 2
     if host == "antigravity":
+        if event_name == "stop":
+            return {"decision": "continue", "reason": msg}, 0
         return {"injectSteps": [{"systemMessage": {"systemMessage": msg}}]}, 0
     return {
         "continue": False,
         "stopReason": "Outcome controls unavailable: " + str(error),
         "systemMessage": "Goal NOT verified; repair the native hook before relying on its result.",
     }, 0
+
+
+def _initial_root(args_root: str | None) -> Path | None:
+    if not args_root:
+        return None
+    try:
+        return _resolve_repo_root(args_root)
+    except (OSError, ValueError):
+        return Path(args_root).resolve()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -345,7 +367,7 @@ def main(argv: list[str] | None = None) -> int:
         root = Path(args.root or os.getcwd()).resolve()
         return _report_incidents(root)
 
-    root: Path | None = None
+    root = _initial_root(args.root)
     payload: dict = {}
     exit_code = 0
     try:
@@ -359,7 +381,7 @@ def main(argv: list[str] | None = None) -> int:
         response, exit_code = _dispatch_event(root, args.host, args.event, payload, cwd)
         if args.event in ("start", "stop"):
             record(root, args.host, args.event, payload, response)
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
+    except Exception as error:
         if root is not None:
             _log_incident(root, args.host, args.event, str(error), _session_id(payload))
         response, exit_code = _error_response(args.host, args.event, error)

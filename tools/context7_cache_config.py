@@ -157,7 +157,7 @@ def private_store(store):
 
 def plan(spec_path, store):
     if tomllib is None:
-        raise Rejected("config activity requires Python 3.11+ (tomllib)")
+        raise Rejected("config activity requires Python 3.12+ (tomllib)")
     private_store(store)
     spec_bytes, _ = read_regular(spec_path)
     spec = json.loads(spec_bytes)

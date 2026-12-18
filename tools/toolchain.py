@@ -65,7 +65,12 @@ def default_cache_dir(repo: Path | None = None) -> Path:
         return Path(env_dir).expanduser().resolve()
     if repo is not None:
         resolved = repo.resolve()
-        for candidate in (resolved / ".agent-cache", resolved.parent / ".agent-cache", AE_ROOT.parent / ".agent-cache"):
+        for candidate in (
+            resolved / ".agent-cache",
+            resolved.parent / ".agent-cache",
+            AE_ROOT.parent / ".agent-cache",
+            AE_ROOT / ".agent-cache",
+        ):
             if (candidate / "toolchain").is_dir():
                 return candidate.resolve()
         if (resolved.parent / "tools" / "make").is_file():
@@ -168,7 +173,7 @@ def _extract_from_tar_gz(archive_bytes: bytes, member_name: str, max_bytes: int)
 
 
 def _extract_from_zip(archive_bytes: bytes, member_name: str, max_bytes: int) -> bytes:
-    seen: set[str] = set()
+    seen: dict[str, str] = {}
     total_size = 0
     target_norm = _safe_member_path(member_name).as_posix()
     with zipfile.ZipFile(io.BytesIO(archive_bytes)) as zf:
@@ -178,7 +183,7 @@ def _extract_from_zip(archive_bytes: bytes, member_name: str, max_bytes: int) ->
             norm = _safe_member_path(info.filename).as_posix()
             if norm in seen:
                 raise ToolchainError(f"Duplicate zip member: {norm}")
-            seen.add(norm)
+            seen[norm] = info.filename
             if stat.S_ISLNK(info.external_attr >> 16):
                 raise ToolchainError(f"Zip contains disallowed symlink: {norm}")
             total_size += max(0, info.file_size)
@@ -186,7 +191,7 @@ def _extract_from_zip(archive_bytes: bytes, member_name: str, max_bytes: int) ->
                 raise ToolchainError("Zip archive exceeds size limit")
         if target_norm not in seen:
             raise ToolchainError(f"Expected member missing from zip: {member_name}")
-        return zf.read(target_norm)
+        return zf.read(seen[target_norm])
 
 
 def extract_verified_binary(raw: bytes, spec: dict) -> bytes:
@@ -260,7 +265,7 @@ def _expected_bin_names(lock_data: dict, plat: str) -> list[str]:
     ext = ".exe" if is_win else ""
     names = [spec["targets"][plat]["binary_name"] for spec in lock_data["tools"].values()]
     names.extend(f"{t}{ext}" for t in VENV_TOOLS)
-    names.append(f"ae-python{ext}")
+    names.append("ae-python.cmd" if is_win else "ae-python")
     return names
 
 
@@ -275,6 +280,9 @@ def _check_ready_receipt(tc_dir: Path, lock_sha: str, lock_data: dict, plat: str
     if receipt.get("schema") != READY_SCHEMA or receipt.get("lock_sha256") != lock_sha:
         return None
     if receipt.get("platform") != plat:
+        return None
+    venv_py = tc_dir / "venv" / ("Scripts/python.exe" if plat.startswith("windows_") else "bin/python")
+    if not venv_py.is_file():
         return None
     bin_dir = tc_dir / "bin"
     recorded = receipt.get("binaries", {})
@@ -329,13 +337,14 @@ def prepare(
     py_src = venv_bin / ("python.exe" if is_win else "python")
     if not py_src.is_file():
         raise ToolchainError(f"Missing venv python interpreter: {py_src}")
-    py_dst = bin_dir / ("ae-python.exe" if is_win else "ae-python")
+    py_dst = bin_dir / ("ae-python.cmd" if is_win else "ae-python")
     if py_dst.exists() or py_dst.is_symlink():
         py_dst.unlink()
     if is_win:
-        shutil.copy2(py_src, py_dst)
+        wrapper = b'@echo off\r\n"%~dp0..\\venv\\Scripts\\python.exe" %*\r\n'
     else:
-        py_dst.symlink_to(py_src)
+        wrapper = b'#!/bin/sh\nDIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"\nexec "$DIR/../venv/bin/python" "$@"\n'
+    _write_executable(py_dst, wrapper)
 
     binaries = {name: _sha256_file(bin_dir / name) for name in _expected_bin_names(lock_data, plat_key)}
     receipt = {
@@ -368,7 +377,8 @@ def doctor(
         return {
             "ready": True,
             "bin_dir": receipt["bin_dir"],
-            "ae_python": str(Path(receipt["bin_dir"]) / ("ae-python.exe" if plat_key.startswith("windows_") else "ae-python")),
+            "ae_python": str(Path(receipt["bin_dir"]) / ("ae-python.cmd" if plat_key.startswith("windows_") else "ae-python")),
+            "venv_python": str(Path(receipt["venv_dir"]) / ("Scripts/python.exe" if plat_key.startswith("windows_") else "bin/python")),
             "tools": sorted(receipt["binaries"].keys()),
             "missing": [],
         }

@@ -5,6 +5,7 @@ TAIL_LINES="${QUIET_RUN_TAIL_LINES:-80}"
 LOG_DIR="${QUIET_RUN_LOG_DIR:-.agent-cache/logs}"
 INLINE_FAILURE="${QUIET_RUN_INLINE_FAILURE:-0}"
 PASSTHROUGH="${QUIET_RUN_PASSTHROUGH:-0}"
+TIMEOUT_SECS="${QUIET_RUN_TIMEOUT:-120}"
 MAX_INLINE_LINES="${QUIET_RUN_MAX_INLINE_LINES:-20}"
 MAX_INLINE_BYTES="${QUIET_RUN_MAX_INLINE_BYTES:-1536}"
 
@@ -25,16 +26,24 @@ usage="usage: quiet-run -- command [args...]
 Runs the command, keeps its full output in \$QUIET_RUN_LOG_DIR (default .agent-cache/logs),
 prints one PASS/FAIL line with log paths, and exits with the command's code.
 --passthrough (or QUIET_RUN_PASSTHROUGH=1) prints stdout directly on exit 0 when <=20 lines and <=1536 bytes.
+--timeout SECS (or QUIET_RUN_TIMEOUT=SECS, default 120) enforces a bounded wall timeout (exit 124 on timeout).
 QUIET_RUN_INLINE_FAILURE=1 also prints the last \$QUIET_RUN_TAIL_LINES (default 80) lines on failure."
-if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
-  echo "$usage"
-  exit 0
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -h|--help) echo "$usage"; exit 0 ;;
+    --passthrough) PASSTHROUGH=1; shift ;;
+    --timeout)
+      if [[ $# -lt 2 ]]; then echo "$usage" >&2; exit 64; fi
+      TIMEOUT_SECS="$2"; shift 2 ;;
+    --timeout=*) TIMEOUT_SECS="${1#--timeout=}"; shift ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+if ! [[ "$TIMEOUT_SECS" =~ ^[1-9][0-9]*$ ]]; then
+  echo "quiet-run: --timeout must be a positive integer (got '$TIMEOUT_SECS')" >&2
+  exit 64
 fi
-if [[ "${1:-}" == "--passthrough" ]]; then
-  PASSTHROUGH=1
-  shift
-fi
-if [[ "${1:-}" == "--" ]]; then shift; fi
 if [[ $# -eq 0 ]]; then
   echo "$usage" >&2
   exit 64
@@ -52,9 +61,26 @@ manifest="$bundle/manifest.json"
 start_ns="$(date +%s%N)"
 
 set +e
-"$@" >"$log" 2>&1
-code=$?
+if command -v timeout >/dev/null 2>&1; then
+  timeout --kill-after=5 "$TIMEOUT_SECS" "$@" >"$log" 2>&1
+  code=$?
+else
+  python3 - "$TIMEOUT_SECS" "$log" "$@" <<'PY'
+import subprocess, sys
+timeout_s, log_path, *cmd = sys.argv[1:]
+with open(log_path, "wb") as sink:
+    try:
+        proc = subprocess.run(cmd, stdout=sink, stderr=subprocess.STDOUT, timeout=float(timeout_s), check=False)
+        raise SystemExit(proc.returncode)
+    except subprocess.TimeoutExpired:
+        raise SystemExit(124)
+PY
+  code=$?
+fi
 set -e
+if [[ $code -eq 124 ]]; then
+  printf '\nquiet-run TIMEOUT after %ss\n' "$TIMEOUT_SECS" >>"$log"
+fi
 end_ns="$(date +%s%N)"
 elapsed_ms=$(( (end_ns - start_ns) / 1000000 ))
 bytes=$(wc -c <"$log" | tr -d ' ')
@@ -72,6 +98,7 @@ if [[ $code -eq 0 ]]; then
   "substantive_verdict": "unassessed",
   "command": "$base",
   "exit_code": $code,
+  "timeout_s": $TIMEOUT_SECS,
   "elapsed_ms": $elapsed_ms,
   "evidence": [
     {
@@ -102,6 +129,7 @@ else
   "substantive_verdict": "unassessed",
   "command": "$base",
   "exit_code": $code,
+  "timeout_s": $TIMEOUT_SECS,
   "elapsed_ms": $elapsed_ms,
   "evidence": [
     {
@@ -137,8 +165,12 @@ if [[ $code -eq 0 ]]; then
       "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$log"
   fi
 else
-  printf 'FAIL code=%s elapsed_ms=%s log_bytes=%s log_lines=%s scope=process-exit substantive_verdict=unassessed obs=sha256:%s manifest=%s excerpt=%s log=%s\n' \
-    "$code" "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$excerpt" "$log"
+  extra_timeout=""
+  if [[ $code -eq 124 ]]; then
+    extra_timeout=" timeout_s=$TIMEOUT_SECS"
+  fi
+  printf 'FAIL code=%s%s elapsed_ms=%s log_bytes=%s log_lines=%s scope=process-exit substantive_verdict=unassessed obs=sha256:%s manifest=%s excerpt=%s log=%s\n' \
+    "$code" "$extra_timeout" "$elapsed_ms" "$bytes" "$lines" "$digest" "$manifest" "$excerpt" "$log"
   if [[ "$INLINE_FAILURE" == "1" ]]; then
     echo "--- requested failure excerpt: last ${TAIL_LINES} lines ---"
     cat "$excerpt"

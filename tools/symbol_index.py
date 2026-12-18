@@ -13,6 +13,10 @@ import time
 from pathlib import Path
 from typing import Iterable
 
+MIN_PYTHON = (3, 12)
+if sys.version_info < MIN_PYTHON:
+    raise SystemExit("symbol_index.py requires Python 3.12+")
+
 SCHEMA_VERSION = "1"
 DEFAULT_DB_REL = ".agent-cache/symbol-index.sqlite"
 DEFAULT_LIMIT = 25
@@ -917,7 +921,9 @@ def _maybe_reexec_toolchain(argv: list[str]) -> int | None:
         repo_idx = argv.index("--repo") + 1 if "--repo" in argv else -1
         repo_arg = Path(argv[repo_idx]) if 0 <= repo_idx < len(argv) else Path(".")
         info = toolchain.doctor(repo=repo_arg)
-        ae_py = info.get("ae_python")
+        bin_dir = info.get("bin_dir")
+        venv_py = Path(bin_dir).parent / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python") if bin_dir else None
+        ae_py = str(venv_py) if venv_py and venv_py.is_file() else info.get("ae_python")
         if info.get("ready") and ae_py and Path(ae_py).is_file():
             env = {**os.environ, "AE_SYMBOL_INDEX_REEXEC": "1"}
             return subprocess.run([ae_py, str(Path(__file__).resolve()), *argv], env=env, check=False).returncode

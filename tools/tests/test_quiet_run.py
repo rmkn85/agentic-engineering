@@ -54,6 +54,19 @@ class QuietRunTests(unittest.TestCase):
             self.assertNotIn("row-0", large.stdout)
             self.assertIn("log_lines=25", large.stdout)
 
+    def test_finite_timeout_terminates_hung_command_with_124_and_manifest(self):
+        with tempfile.TemporaryDirectory() as root:
+            res = subprocess.run(
+                [str(QUIET_RUN), "--timeout", "1", "--", sys.executable, "-c", "import time; time.sleep(10)"],
+                env={**os.environ, "QUIET_RUN_LOG_DIR": root}, capture_output=True, text=True, check=False, timeout=15,
+            )
+            self.assertEqual(res.returncode, 124, res.stderr)
+            self.assertTrue(res.stdout.startswith("FAIL code=124 timeout_s=1"))
+            manifest = json.loads(next(Path(root).glob("*/manifest.json")).read_text())
+            self.assertEqual(manifest["timeout_s"], 1)
+            log_text = next(Path(root).glob("*/full.log")).read_text()
+            self.assertIn("TIMEOUT after 1s", log_text)
+
 
 if __name__ == "__main__":
     unittest.main()

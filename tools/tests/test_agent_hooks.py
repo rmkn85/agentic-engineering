@@ -120,6 +120,13 @@ class AgentHooksTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             subprocess.run(["git", "init", "-q", str(root)], check=True)
+            (root / ".gitignore").write_text(".agent/\n.agent-cache/\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", ".gitignore"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+                 "commit", "-qm", "init"],
+                check=True,
+            )
             bad_py = root / "bad.py"
             bad_py.write_text("def broken(:\n", encoding="utf-8")
 
@@ -191,6 +198,45 @@ class AgentHooksTests(unittest.TestCase):
             cu_bad = run_cli("cursor", "pre-tool", {"command": "pytest -q"}, root)
             self.assertEqual(cu_bad.returncode, 0)
             self.assertEqual(json.loads(cu_bad.stdout)["permission"], "deny")
+
+            cu_start = run_cli("cursor", "start", {"cwd": str(root)}, root)
+            self.assertEqual(cu_start.returncode, 0, cu_start.stderr)
+            self.assertIn("RUNTIME_CARD", json.loads(cu_start.stdout)["additionalContext"])
+
+            cx_bad = run_cli("codex", "pre-tool", {
+                "session_id": "s3", "tool_name": "Bash", "tool_input": {"command": "pytest -q"},
+            }, root)
+            self.assertEqual(cx_bad.returncode, 2)
+            self.assertIn("quiet-run --", cx_bad.stderr)
+
+            # Malformed stdin with --root logs to hook-incidents.jsonl instead of failing silently.
+            mal = subprocess.run(
+                [sys.executable, str(TOOL), "--host", "codex", "--event", "pre-tool", "--root", str(root)],
+                input="{bad json", capture_output=True, text=True, check=False, timeout=30,
+            )
+            self.assertEqual(mal.returncode, 2)
+            inc_rows = [json.loads(ln) for ln in (root / ".agent-cache/hook-incidents.jsonl").read_text().splitlines() if ln]
+            self.assertTrue(any(r.get("event") == "pre-tool" and r.get("host") == "codex" for r in inc_rows))
+
+            # Antigravity stop errors return decision/reason cleanly instead of injectSteps.
+            ag_err = subprocess.run(
+                [sys.executable, str(TOOL), "--host", "antigravity", "--event", "stop", "--root", str(root)],
+                input="{bad json", capture_output=True, text=True, check=False, timeout=30,
+            )
+            self.assertEqual(ag_err.returncode, 0)
+            self.assertEqual(json.loads(ag_err.stdout)["decision"], "continue")
+            self.assertIn("HOOK_ERROR", json.loads(ag_err.stdout)["reason"])
+
+            # Claude/Codex stop blocks once when active hook-incidents exist, then allows when stop_hook_active is set.
+            cx_stop = run_cli("codex", "stop", {"session_id": "s1"}, root)
+            self.assertEqual(cx_stop.returncode, 0)
+            cx_stop_json = json.loads(cx_stop.stdout)
+            self.assertEqual(cx_stop_json["decision"], "block")
+            self.assertIn("HOOK_INCIDENTS", cx_stop_json["reason"])
+
+            cx_stop_retry = run_cli("codex", "stop", {"session_id": "s1", "stop_hook_active": True}, root)
+            self.assertEqual(cx_stop_retry.returncode, 0)
+            self.assertTrue(json.loads(cx_stop_retry.stdout)["continue"])
 
 
 if __name__ == "__main__":

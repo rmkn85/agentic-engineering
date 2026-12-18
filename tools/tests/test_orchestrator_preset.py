@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 PRESET = ROOT / "configs" / "codex" / "efficient-local.config.toml"
 
 
-@unittest.skipIf(tomllib is None, "TOML parsing requires Python 3.11+")
+@unittest.skipIf(tomllib is None, "TOML parsing requires Python 3.12+")
 class OrchestratorPresetTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

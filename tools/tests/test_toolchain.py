@@ -141,6 +141,78 @@ class ToolchainTests(unittest.TestCase):
             self.assertIn("sg", ready["tools"])
             self.assertIn("ae-python", ready["tools"])
 
+    def test_zip_dot_slash_member_and_ae_python_wrapper_and_ae_root_cache_discovery(self):
+        zip_bytes = _make_zip([("./uv.exe", b"mz-dot-slash")])
+        zspec = {
+            "binary_name": "uv.exe", "archive_type": "zip", "member": "./uv.exe",
+            "sha256": hashlib.sha256(zip_bytes).hexdigest(), "max_bytes": 10000,
+        }
+        self.assertEqual(toolchain.extract_verified_binary(zip_bytes, zspec), b"mz-dot-slash")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fake_ae = root / "standalone-ae"
+            (fake_ae / ".agent-cache" / "toolchain" / "dummy").mkdir(parents=True)
+            other_repo = root / "other-project"
+            other_repo.mkdir()
+            old_ae = toolchain.AE_ROOT
+            try:
+                toolchain.AE_ROOT = fake_ae
+                resolved = toolchain.default_cache_dir(other_repo)
+                self.assertEqual(resolved, (fake_ae / ".agent-cache").resolve())
+            finally:
+                toolchain.AE_ROOT = old_ae
+
+        import os
+        import subprocess
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lock_path = root / "toolchain.lock.json"
+            uv_lock = root / "uv.lock"
+            uv_lock.write_text("version = 1\n", encoding="utf-8")
+            jq_raw = b"jqbin"
+            uv_tar = _make_targz([("uv-x86_64/uv", b"uvbin", tarfile.REGTYPE)])
+            lock_obj = {
+                "schema": "agent-toolchain-lock/v1",
+                "tools": {
+                    "uv": {"targets": {"linux_x86_64": {
+                        "url": "https://example.invalid/uv.tar.gz",
+                        "sha256": hashlib.sha256(uv_tar).hexdigest(),
+                        "archive_type": "tar.gz", "member": "uv-x86_64/uv",
+                        "binary_name": "uv", "max_bytes": 10000,
+                    }}},
+                    "jq": {"targets": {"linux_x86_64": {
+                        "url": "https://example.invalid/jq",
+                        "sha256": hashlib.sha256(jq_raw).hexdigest(),
+                        "archive_type": "raw", "member": "jq",
+                        "binary_name": "jq", "max_bytes": 10000,
+                    }}},
+                },
+            }
+            lock_path.write_text(json.dumps(lock_obj), encoding="utf-8")
+            blobs = {"https://example.invalid/uv.tar.gz": uv_tar, "https://example.invalid/jq": jq_raw}
+
+            def sync_real_wrapper(uv_bin: Path, venv_dir: Path, uv_proj: Path) -> None:
+                vbin = venv_dir / "bin"
+                vbin.mkdir(parents=True, exist_ok=True)
+                for exe in ("ast-grep", "sg", "ruff"):
+                    p = vbin / exe
+                    p.write_bytes(b"exe")
+                    p.chmod(0o755)
+                py_stub = vbin / "python"
+                py_stub.write_text("#!/bin/sh\necho \"PREFIX=$(dirname -- \"$0\") ARGS=$*\"\n", encoding="utf-8")
+                py_stub.chmod(0o755)
+
+            cache_dir = root / "cache"
+            res = toolchain.prepare(
+                cache_dir, plat="linux_x86_64",
+                fetcher=lambda u, _m: blobs[u], uv_syncer=sync_real_wrapper,
+                lock_path=lock_path, uv_lock_path=uv_lock, uv_project_dir=root,
+            )
+            ae_py = Path(res["bin_dir"]) / "ae-python"
+            proc = subprocess.run([str(ae_py), "--arg1"], capture_output=True, text=True, check=True, env={**os.environ})
+            self.assertIn("/venv/bin ARGS=--arg1", proc.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

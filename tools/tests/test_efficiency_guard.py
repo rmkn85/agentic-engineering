@@ -42,6 +42,10 @@ class EfficiencyGuardTests(unittest.TestCase):
             "ffprobe -v error -of json clip.mp4 | jq '.format.duration'",
             "cat metrics.csv | duckdb -c 'SELECT count(*) FROM read_csv_auto(\"/dev/stdin\")'",
             "rg -n 'FAIL' .agent-cache/logs/run1/full.log",
+            "git commit -m 'fix while sleep issue'",
+            "python3 -W ignore tools/symbol_index.py build --repo .",
+            "rg -n 'FAIL' app.log",
+            "rg -n 'FAIL' app.log | head -n 5",
         ]
         for cmd in allowed_cmds:
             with self.subTest(cmd=cmd):
@@ -49,7 +53,19 @@ class EfficiencyGuardTests(unittest.TestCase):
                 self.assertTrue(ok, f"{cmd} rejected: {reason}")
 
     def test_rejects_unbounded_commands_with_quiet_run_instruction(self):
-        for cmd in ("pytest -q", "python3 -m unittest", "make check", "ls -la src/", "git status", "git diff", "cat big.log"):
+        unbounded = (
+            "pytest -q",
+            "python3 -m unittest",
+            "make check",
+            "ls -la src/",
+            "git status",
+            "git diff",
+            "cat big.log",
+            "pytest -q | jq .",
+            "true | pytest -q | head -n 5",
+            "python3 /tmp/untrusted/symbol_index.py",
+        )
+        for cmd in unbounded:
             with self.subTest(cmd=cmd):
                 ok, reason = self._eval(cmd, session=f"unb-{hash(cmd)}")
                 self.assertFalse(ok)
@@ -59,8 +75,18 @@ class EfficiencyGuardTests(unittest.TestCase):
         forbidden = [
             ("which python3", "env_probe"),
             ("command -v ruff", "env_probe"),
+            ("env command -v python3", "env_probe"),
+            ("env -S 'which python3'", "env_probe"),
             ("ls -la .venv/bin", "env_probe"),
             ("tools/quiet-run -- which pytest", "env_probe"),
+            ("tools/quiet-run -- bash -c 'which python3'", "env_probe"),
+            ("tools/quiet-run -- sh -c 'rg -n foo src/'", "code_grep"),
+            ("tools/quiet-run -- bash -c 'find . -name *.py'", "code_grep"),
+            ("tools/quiet-run -- bash -c 'sleep 10'", "polling"),
+            ("tools/quiet-run -- env command -v python3", "env_probe"),
+            ("tools/quiet-run -- bash <<EOF\nwhich python3\nEOF", "env_probe"),
+            ("true | rg -n secret src/ | head -n 5", "code_grep"),
+            ("echo src/ | xargs rg -n secret", "code_grep"),
             ("find src/ -name '*.py'", "code_grep"),
             ("rg -n 'def main' tools/", "code_grep"),
             ("rg --files", "code_grep"),

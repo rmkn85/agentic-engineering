@@ -29,7 +29,7 @@ Prefer the host's declared base Python plus a repository-local environment inste
 ```yaml
 - name: Prepare isolated Python
   run: |
-    python3 -c 'import sys; assert sys.version_info >= (3, 10), sys.version'
+    python3 -c 'import sys; assert sys.version_info >= (3, 12), sys.version'
     python3 -m venv .venv-ci
     .venv-ci/bin/python -m pip install -r requirements-test.txt
 ```

@@ -22,6 +22,12 @@ class AdoptEfficiencyTests(unittest.TestCase):
             (repo / ".codex").mkdir()
             (repo / ".codex" / "hooks.json").write_text(json.dumps({
                 "hooks": {
+                    "SessionStart": [{
+                        "hooks": [
+                            {"type": "command", "command": "python3 old/agent_hooks.py --host codex --event start"},
+                            {"type": "command", "command": "echo custom-codex-start"},
+                        ],
+                    }],
                     "PreToolUse": [{
                         "matcher": "^Bash$",
                         "hooks": [{"type": "command", "command": "exec \"$root/scripts/agent-cmd-guard.sh\" --hook", "timeout": 5}],
@@ -45,6 +51,9 @@ class AdoptEfficiencyTests(unittest.TestCase):
             pre_cmds = [h["command"] for h in codex["hooks"]["PreToolUse"][0]["hooks"]]
             self.assertTrue(any("agent_hooks.py" in c for c in pre_cmds))
             self.assertTrue(any("agent-cmd-guard.sh" in c for c in pre_cmds))
+            start_cmds = [h["command"] for g in codex["hooks"]["SessionStart"] for h in g["hooks"]]
+            self.assertTrue(any("agent_hooks.py" in c for c in start_cmds))
+            self.assertIn("echo custom-codex-start", start_cmds)
 
             claude = json.loads((repo / ".claude" / "settings.json").read_text(encoding="utf-8"))
             self.assertEqual(claude["permissions"]["allow"], ["Bash(make check)"])
