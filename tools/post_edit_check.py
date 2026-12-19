@@ -185,15 +185,52 @@ def check_file(root: Path, file_path: Path, ae_root: Path = AE_ROOT, max_lines: 
     return 1, f"POST_EDIT_LINT {rel} issues={len(lines)}:\n" + "\n".join(shown) + extra
 
 
+def _changed_files(root: Path) -> list[Path]:
+    seen: set[str] = set()
+    out: list[Path] = []
+    for args in (("diff", "--name-only", "-z"), ("ls-files", "-o", "--exclude-standard", "-z")):
+        proc = subprocess.run(["git", "-C", str(root), *args], capture_output=True, check=False)
+        if proc.returncode != 0:
+            continue
+        for raw in proc.stdout.split(b"\0"):
+            rel = raw.decode("utf-8", errors="replace").strip()
+            if not rel or rel in seen or rel.startswith((".agent-cache/", ".worktrees/")):
+                continue
+            seen.add(rel)
+            out.append(Path(rel))
+            if len(out) >= 20:
+                return out
+    return out
+
+
+def check_changed(root: Path, ae_root: Path = AE_ROOT, max_lines: int = DEFAULT_MAX_LINES) -> tuple[int, str]:
+    """Run single-file static checks across dirty and untracked files (capped at 20)."""
+    worst = 0
+    msgs: list[str] = []
+    for rel in _changed_files(root.resolve()):
+        code, msg = check_file(root, rel, ae_root, max_lines)
+        worst = max(worst, code)
+        if msg:
+            msgs.append(msg)
+    return worst, "\n".join(msgs)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=".")
-    ap.add_argument("--file", required=True)
+    ap.add_argument("--file", default=None)
+    ap.add_argument("--changed", action="store_true", help="Check modified and untracked files (max 20)")
     ap.add_argument("--ae", default=str(AE_ROOT))
     ap.add_argument("--max-lines", type=int, default=DEFAULT_MAX_LINES)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
-    code, msg = check_file(Path(args.root), Path(args.file), Path(args.ae), max(1, args.max_lines))
+    if not args.file and not args.changed:
+        print("post_edit_check: pass --file <path> or --changed", file=sys.stderr)
+        return 2
+    if args.changed:
+        code, msg = check_changed(Path(args.root), Path(args.ae), max(1, args.max_lines))
+    else:
+        code, msg = check_file(Path(args.root), Path(args.file), Path(args.ae), max(1, args.max_lines))
     if args.json:
         print(json.dumps({"clean": code == 0, "exit_code": code, "output": msg}))
     elif msg:

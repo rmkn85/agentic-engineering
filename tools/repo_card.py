@@ -186,6 +186,20 @@ def _repo_map_lines(root: Path, ae_tools: Path) -> list[str]:
         return []
 
 
+def _central_defect_count(resolved: Path, ae_resolved: Path) -> int:
+    if resolved != ae_resolved:
+        return 0
+    try:
+        tools_dir = str(ae_resolved / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from tool_feedback import list_central_defects
+
+        return len(list_central_defects(ae_resolved))
+    except (ImportError, OSError, ValueError):
+        return 0
+
+
 def build_card(root: Path, ae_root: Path = AE_ROOT) -> dict:
     """Build structured runtime card dictionary for repository at `root`."""
     resolved = root.resolve()
@@ -205,6 +219,7 @@ def build_card(root: Path, ae_root: Path = AE_ROOT) -> dict:
         "toolchain": tc_info,
         "lint_caps": _lint_caps(resolved),
         "ae_tools": str(ae_resolved / "tools"),
+        "central_defects": _central_defect_count(resolved, ae_resolved),
         "repo_map": _repo_map_lines(resolved, ae_resolved / "tools"),
     }
 
@@ -247,6 +262,8 @@ def format_card(card: dict, platform_name: str | None = None) -> str:
         f"EXEC: {quiet} -- <cmd> | {ae}/observation-recall.py | {ae}/tool_feedback.py",
         "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/ae-graph for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling; if a tool fails on your OS, hides key output, or misses known/just-written code, never ignore it — log via tool_feedback.py, fix it if editable, or report it.",
     ]
+    if (defect_n := int(card.get("central_defects", 0) or 0)) > 0:
+        lines.append(f"DEFECTS: central={defect_n} -> {py_bin} {ae}/tool_feedback.py list --central")
     lines.extend(card.get("repo_map", [])[:5])
     return "\n".join(lines[:16])
 

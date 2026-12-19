@@ -10,6 +10,7 @@ from .queries import (
     _cmd_graph_walk,
     _emit,
     _load_node_meta,
+    _log_tool_defect,
     _node_display,
     _owner_suffix,
     cmd_find,
@@ -37,6 +38,15 @@ def cmd_outline(args: argparse.Namespace) -> int:
     if not rows:
         fpath = scope.repo_root / rel
         if fpath.is_file() and fpath.stat().st_size > 0:
+            if classify_lang(rel) is not None:
+                _log_tool_defect(
+                    scope.repo_root,
+                    "ae-graph",
+                    "missing-symbol",
+                    f"0 declarations indexed for non-empty supported file ({rel})",
+                    ext=fpath.suffix.lower(),
+                    error_kind="zero_declarations",
+                )
             rows.append(
                 f"WARN: no declarations indexed for {rel} (size={fpath.stat().st_size}B) — "
                 "if code is present, fix extractor or log via tool_feedback.py"

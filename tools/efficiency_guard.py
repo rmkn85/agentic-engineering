@@ -7,6 +7,7 @@ import datetime as dt
 import hashlib
 import json
 import re
+import shlex
 import sys
 import time
 from pathlib import Path, PurePosixPath
@@ -59,6 +60,11 @@ PYTHON_VALUE_FLAGS = frozenset({"-W", "-X", "-Q"})
 XARGS_VALUE_FLAGS = frozenset({"-n", "-P", "-I", "-L", "-d", "-E", "-J", "-s", "-a"})
 _JQ_TWO_ARG_FLAGS = frozenset({"--arg", "--argjson", "--rawfile", "--slurpfile"})
 _JQ_ONE_ARG_FLAGS = frozenset({"-f", "--from-file", "-L", "--library-path", "--indent"})
+_RG_VALUE_FLAGS = frozenset({"-e", "-f", "-g", "-t", "-T", "-m", "-A", "-B", "-C", "--glob", "--type", "--max-count"})
+_PY_SEARCH_EVASION_RE = re.compile(
+    r"\bos\.walk\s*\(|\.rglob\s*\(|glob\.glob\([^)]*recursive\s*=\s*True|"
+    r"subprocess\.[A-Za-z_]+\(\s*\[?\s*['\"](?:rg|find|which)['\"]"
+)
 
 
 def _ae_quiet_run(ae_root: Path) -> str:
@@ -151,24 +157,108 @@ def _strip_env_prefix(tokens: list[str]) -> tuple[list[str], bool]:
     return tokens[idx:], saw_split
 
 
-def _is_env_probe(raw_words: list[str], words: list[str]) -> tuple[str, str] | None:
+def _resolve_tool_bin(tool_name: str, repo: Path | None, ae_root: Path) -> str:
+    try:
+        tools_dir = str(ae_root / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import toolchain
+
+        info = toolchain.doctor(repo=repo or ae_root)
+        if info.get("ready"):
+            cand = Path(info["bin_dir"]) / tool_name
+            if cand.is_file():
+                return str(cand)
+    except (ImportError, OSError, ValueError):
+        pass
+    return tool_name
+
+
+def _extract_rg_pattern(args: list[str]) -> str:
+    idx = 0
+    while idx < len(args):
+        tok = args[idx]
+        if tok == "--":
+            return args[idx + 1] if idx + 1 < len(args) else ""
+        if tok in ("-e", "--regexp") and idx + 1 < len(args):
+            return args[idx + 1]
+        if tok in _RG_VALUE_FLAGS:
+            idx += 2
+            continue
+        if tok.startswith("-"):
+            idx += 1
+            continue
+        return tok
+    return ""
+
+
+def _rewrite_find(args: list[str], ae_root: Path) -> str:
+    target = next((a for a in args if not a.startswith("-")), ".")
+    return f"Try: python3 {ae_root}/tools/compact_probe.py dir {shlex.quote(target)}"
+
+
+def _rewrite_code_grep(args: list[str], ae_root: Path, repo: Path | None) -> str:
+    pat = _extract_rg_pattern(args)
+    repo_str = shlex.quote(str(repo or "."))
+    if pat:
+        return (
+            "Use `ae-graph` / `ast-grep` for code/DDL or `observation-recall.py` for logs. "
+            f"Try: {ae_root}/tools/ae-graph find {shlex.quote(pat)} --repo {repo_str}"
+        )
+    return (
+        "Use `ae-graph` / `ast-grep` for code/DDL or `observation-recall.py` for logs. "
+        f"Try: {ae_root}/tools/ae-graph map --repo {repo_str}"
+    )
+
+
+def _extract_python_c_code(args: list[str]) -> str:
+    for idx, tok in enumerate(args):
+        if tok == "--":
+            return ""
+        if tok == "-c" and idx + 1 < len(args):
+            return args[idx + 1]
+        if tok.startswith("-c") and len(tok) > 2:
+            return tok[2:]
+    return ""
+
+
+def _check_python_c_evasion(unwrapped: list[str], ae_root: Path, repo: Path | None) -> tuple[bool, str | None]:
+    if not unwrapped or not INTERPRETERS.match(PurePosixPath(unwrapped[0]).name):
+        return True, None
+    code = _extract_python_c_code(unwrapped[1:])
+    if code and _PY_SEARCH_EVASION_RE.search(code):
+        repo_str = shlex.quote(str(repo or "."))
+        return False, (
+            "efficiency-guard (code_grep): avoid python -c repo walking/grepping. "
+            f"Try: {ae_root}/tools/ae-graph find <query> --repo {repo_str} "
+            f"or python3 {ae_root}/tools/compact_probe.py dir ."
+        )
+    return True, None
+
+
+def _is_env_probe(
+    raw_words: list[str],
+    words: list[str],
+    ae_root: Path = AE_ROOT,
+) -> tuple[str, str] | None:
     raw_clean, saw_split = _strip_env_prefix(raw_words)
+    doctor_hint = f"Try: python3 {ae_root}/tools/toolchain.py doctor"
     if saw_split:
-        return ("env_probe", "Do not invoke `env -S`; pass direct bounded commands or wrap with `quiet-run --`.")
+        return ("env_probe", f"Do not invoke `env -S`; pass direct bounded commands or wrap with `quiet-run --`. {doctor_hint}")
     for candidate in (raw_clean, words):
         if candidate:
             c0 = PurePosixPath(candidate[0]).name
             if c0 == "command" and any(a in ("-v", "-V") for a in candidate[1:]):
-                return ("env_probe", "Use Turn-0 Runtime Card / toolchain.py doctor instead of `command -v` probing.")
+                return ("env_probe", f"Use Turn-0 Runtime Card instead of `command -v` probing. {doctor_hint}")
             if c0 == "type" and len(candidate) > 1:
-                return ("env_probe", "Use Turn-0 Runtime Card / toolchain.py doctor instead of `type` probing.")
+                return ("env_probe", f"Use Turn-0 Runtime Card instead of `type` probing. {doctor_hint}")
     if not words:
         return None
     name, args = PurePosixPath(words[0]).name, words[1:]
     if name in ("which", "whereis"):
-        return ("env_probe", "Use Turn-0 Runtime Card / repo entrypoints / toolchain.py doctor instead of `which`.")
+        return ("env_probe", f"Use Turn-0 Runtime Card / repo entrypoints instead of `which`. {doctor_hint}")
     if name in ("ls", "test", "[", "stat", "readlink", "realpath", "find") and any(PROBE_TARGET_RE.search(a) for a in args):
-        return ("env_probe", "Use Turn-0 Runtime Card / repo entrypoints instead of probing .venv or node_modules/.bin.")
+        return ("env_probe", f"Use Turn-0 Runtime Card / repo entrypoints instead of probing .venv or node_modules/.bin. {doctor_hint}")
     return None
 
 
@@ -186,23 +276,25 @@ def _is_allowed_rg_target(args: list[str]) -> bool:
     return True
 
 
-def _is_code_grep_or_find(words: list[str], before: str) -> tuple[str, str] | None:
+def _is_code_grep_or_find(
+    words: list[str],
+    before: str,
+    ae_root: Path = AE_ROOT,
+    repo: Path | None = None,
+) -> tuple[str, str] | None:
     if not words:
         return None
     name = PurePosixPath(words[0]).name
     args = words[1:]
     if name == "find":
-        return ("code_grep", "Use `compact_probe.py dir`, `git ls-files`, or `symbol_index.py` instead of raw `find`.")
+        return ("code_grep", _rewrite_find(args, ae_root))
     if name in ("rg", "grep", "egrep", "fgrep", "ag"):
         joined = " ".join(args)
         positionals = [a for a in args if not a.startswith("-")]
         if before == "|" and len(positionals) <= 1 and not CODE_EXT_RE.search(joined):
             return None
         if CODE_EXT_RE.search(joined) or not _is_allowed_rg_target(args):
-            return (
-                "code_grep",
-                "Use `ast-grep` (`sg`) or `symbol_index.py` for code/DDL lookup, or `observation-recall.py` for logs.",
-            )
+            return ("code_grep", _rewrite_code_grep(args, ae_root, repo))
     return None
 
 
@@ -232,18 +324,22 @@ def _xargs_inner(words: list[str]) -> list[str]:
     return []
 
 
-def _check_hard_forbidden(raw_words: list[str], before: str) -> tuple[str, str] | None:
+def _check_hard_forbidden(
+    raw_words: list[str],
+    before: str,
+    ae_root: Path = AE_ROOT,
+    repo: Path | None = None,
+) -> tuple[str, str] | None:
     words = guard_command.unwrap(list(raw_words), {})
-    for fn in (_is_env_probe,):
-        hit = fn(raw_words, words)
-        if hit:
-            return hit
+    hit = _is_env_probe(raw_words, words, ae_root)
+    if hit:
+        return hit
     effective_before = "" if any(PurePosixPath(t).name == "xargs" for t in raw_words) else before
     if words and PurePosixPath(words[0]).name == "xargs":
         inner = _xargs_inner(words)
         if inner:
-            return _check_hard_forbidden(inner, "")
-    return _is_code_grep_or_find(words, effective_before) or _is_polling_command(words)
+            return _check_hard_forbidden(inner, "", ae_root, repo)
+    return _is_code_grep_or_find(words, effective_before, ae_root, repo) or _is_polling_command(words)
 
 
 def _is_bounded_git(args: list[str]) -> bool:
@@ -362,18 +458,18 @@ def _extract_shell_c_script(args: list[str]) -> str | None:
     return None
 
 
-def _check_forbidden_script(script: str) -> tuple[str, str] | None:
+def _check_forbidden_script(script: str, ae_root: Path = AE_ROOT, repo: Path | None = None) -> tuple[str, str] | None:
     text, executed = guard_command.split_heredocs(script)
     for sub in guard_command.substitutions(text) + executed + _shell_heredoc_bodies(script):
-        if hit := _check_forbidden_script(sub):
+        if hit := _check_forbidden_script(sub, ae_root, repo):
             return hit
     for words, before in guard_command.simple_commands(guard_command.tokens(text)):
-        if hit := _check_hard_forbidden(words, before):
+        if hit := _check_hard_forbidden(words, before, ae_root, repo):
             return hit
     return None
 
 
-def _check_quiet_run_stage(args: list[str]) -> tuple[bool, str | None]:
+def _check_quiet_run_stage(args: list[str], ae_root: Path = AE_ROOT, repo: Path | None = None) -> tuple[bool, str | None]:
     inner = list(args)
     while inner and inner[0].startswith("-") and inner[0] != "--":
         flag = inner.pop(0)
@@ -383,14 +479,14 @@ def _check_quiet_run_stage(args: list[str]) -> tuple[bool, str | None]:
         inner = inner[1:]
     if not inner:
         return True, None
-    if forbidden := _check_hard_forbidden(inner, ""):
+    if forbidden := _check_hard_forbidden(inner, "", ae_root, repo):
         return False, f"efficiency-guard ({forbidden[0]}): {forbidden[1]}"
     unwrapped = guard_command.unwrap(list(inner), {})
     if unwrapped and PurePosixPath(unwrapped[0]).name in SHELLS:
         if (script := _extract_shell_c_script(unwrapped[1:])) is not None:
-            if nested := _check_forbidden_script(script):
+            if nested := _check_forbidden_script(script, ae_root, repo):
                 return False, f"efficiency-guard ({nested[0]}): {nested[1]}"
-    return True, None
+    return _check_python_c_evasion(unwrapped, ae_root, repo)
 
 
 def _is_bounded_special_cmd(words: list[str], repo_cfg: dict, ae_root: Path) -> tuple[bool, str | None] | None:
@@ -398,18 +494,18 @@ def _is_bounded_special_cmd(words: list[str], repo_cfg: dict, ae_root: Path) -> 
     if name == "make":
         if _is_bounded_make(words[0], args, repo_cfg):
             return True, None
-        return False, f"efficiency-guard (unbounded): wrap `make` via `{_ae_quiet_run(ae_root)} -- {' '.join(words)}`"
+        return False, f"efficiency-guard (unbounded): wrap `make` via `{_ae_quiet_run(ae_root)} -- {shlex.join(words)}`"
     if name == "git":
         if _is_bounded_git(args):
             return True, None
         return False, (
             "efficiency-guard (unbounded): use terse git flags (`status -sb`, `diff --stat`, "
-            f"`log --oneline -n N`) or `{_ae_quiet_run(ae_root)} -- {' '.join(words)}`"
+            f"`log --oneline -n N`) or `{_ae_quiet_run(ae_root)} -- {shlex.join(words)}`"
         )
     if INTERPRETERS.match(name):
         if _is_bounded_python(args, repo_cfg, ae_root):
             return True, None
-        return False, f"efficiency-guard (unbounded): wrap `{name}` via `{_ae_quiet_run(ae_root)} -- {' '.join(words)}`"
+        return False, f"efficiency-guard (unbounded): wrap `{name}` via `{_ae_quiet_run(ae_root)} -- {shlex.join(words)}`"
     if name in ("rg", "grep", "egrep", "fgrep", "ag") and _is_allowed_rg_target(args):
         return True, None
     return None
@@ -422,7 +518,7 @@ def _is_bounded_stage(raw_words: list[str], repo_cfg: dict, ae_root: Path) -> tu
     name, args = PurePosixPath(words[0]).name, words[1:]
     base_name = name[:-4] if name.lower().endswith((".cmd", ".exe")) else name
     if name == "quiet-run":
-        return _check_quiet_run_stage(args)
+        return _check_quiet_run_stage(args, ae_root, repo_cfg.get("_repo"))
     if base_name in BOUNDED_DIRECT_BINS or name in ("test", "["):
         return True, None
     if (words[0] == "./dev" or words[0].endswith("/dev")) and args and args[0] in ("resume", "check-quiet"):
@@ -434,7 +530,7 @@ def _is_bounded_stage(raw_words: list[str], repo_cfg: dict, ae_root: Path) -> tu
         guard_command.cluster(a, "c") for a in args
     ):
         return _is_bounded_stage(args, repo_cfg, ae_root)
-    return False, f"efficiency-guard (unbounded): wrap `{name}` via `{_ae_quiet_run(ae_root)} -- {' '.join(words)}`"
+    return False, f"efficiency-guard (unbounded): wrap `{name}` via `{_ae_quiet_run(ae_root)} -- {shlex.join(words)}`"
 
 
 def _group_pipelines(simple_cmds: list[tuple[list[str], str]]) -> list[list[tuple[list[str], str]]]:
@@ -473,6 +569,19 @@ def _is_compact_jq(args: list[str]) -> bool:
             return True
         idx += 1
     return False
+
+
+def _rewrite_verbose_jq(pipeline: list[tuple[list[str], str]], repo_cfg: dict, ae_root: Path) -> str | None:
+    for raw_words, _ in pipeline:
+        words = guard_command.unwrap(list(raw_words), {})
+        if words and PurePosixPath(words[0]).name == "jq" and not _is_compact_jq(words[1:]):
+            jq_args = shlex.join(words[1:])
+            ae_jq = _resolve_tool_bin("ae-jq", repo_cfg.get("_repo"), ae_root)
+            return (
+                "efficiency-guard (verbose_jq): pretty-printed jq wastes tokens. "
+                f"Try: {ae_jq} {jq_args} (or jq -c {jq_args})"
+            )
+    return None
 
 
 def _check_verbose_jq(pipeline: list[tuple[list[str], str]]) -> str | None:
@@ -522,13 +631,14 @@ def _evaluate_command_text(command: str, repo_cfg: dict, ae_root: Path) -> tuple
             return ok, rule_id, reason
 
     simple = guard_command.simple_commands(guard_command.tokens(command))
+    repo = repo_cfg.get("_repo")
     for pipeline in _group_pipelines(simple):
         for words, before in pipeline:
-            forbidden = _check_hard_forbidden(words, before)
+            forbidden = _check_hard_forbidden(words, before, ae_root, repo)
             if forbidden:
                 return False, forbidden[0], f"efficiency-guard ({forbidden[0]}): {forbidden[1]}"
         if verbose_jq := _check_verbose_jq(pipeline):
-            return False, "verbose_jq", verbose_jq
+            return False, "verbose_jq", _rewrite_verbose_jq(pipeline, repo_cfg, ae_root) or verbose_jq
         if _is_reduction_pipeline(pipeline, repo_cfg, ae_root):
             continue
         for words, _ in pipeline:

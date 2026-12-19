@@ -419,11 +419,27 @@ class AeGraphTests(unittest.TestCase):
             self.assertIn("WARN:", res.stdout)
 
     def test_outline_warns_when_nonempty_file_has_zero_declarations(self):
+        central_path = TOOLS.parent / ".agent-cache" / "cross-repo-defects.jsonl"
+        prior = central_path.read_bytes() if central_path.is_file() else None
+        def _restore():
+            if prior is None:
+                central_path.unlink(missing_ok=True)
+            else:
+                central_path.write_bytes(prior)
+        self.addCleanup(_restore)
+
         self.write("constants_only.txt", "plain non-empty text\n")
         res = self.run_cli("outline", "--repo", str(self.root), "constants_only.txt")
         self.assertEqual(res.returncode, 0, res.stderr)
         self.assertIn("WARN: no declarations indexed for constants_only.txt", res.stdout)
         self.assertIn("tool_feedback.py", res.stdout)
+        self.assertFalse((self.root / ".agent-cache" / "hook-incidents.jsonl").exists())
+
+        self.write("no_defs.py", "x = 1\ny = 2\n")
+        res_py = self.run_cli("outline", "--repo", str(self.root), "no_defs.py")
+        self.assertIn("WARN: no declarations indexed for no_defs.py", res_py.stdout)
+        inc_rows = [json.loads(ln) for ln in (self.root / ".agent-cache" / "hook-incidents.jsonl").read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(r.get("kind") == "tool_defect" and r.get("tool") == "ae-graph" for r in inc_rows))
 
 
 if __name__ == "__main__":

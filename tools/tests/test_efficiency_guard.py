@@ -154,6 +154,59 @@ class EfficiencyGuardTests(unittest.TestCase):
         self.assertGreaterEqual(len(incidents), 2)
         self.assertEqual(json.loads(incidents[-1])["kind"], "loop_stop")
 
+    def test_executable_drop_in_rewrites_and_python_c_evasion(self):
+        import shlex
+        import subprocess
+
+        (self.repo / "src").mkdir()
+        (self.repo / "src" / "app.py").write_text("def unique_needle_fn():\n    return 1\n", encoding="utf-8")
+        subprocess.run(["git", "-C", str(self.repo), "init", "-q", "-b", "main"], check=True)
+        subprocess.run(["git", "-C", str(self.repo), "add", "src/app.py"], check=True)
+        subprocess.run(
+            ["git", "-C", str(self.repo), "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init"],
+            check=True,
+        )
+
+        # rg -> executable ae-graph find rewrite
+        ok_rg, msg_rg = self._eval("rg -n unique_needle_fn src/", session="rw-rg")
+        self.assertFalse(ok_rg)
+        self.assertIn("Try: ", msg_rg)
+        rg_cmd = shlex.split(msg_rg.split("Try: ", 1)[1])
+        run_rg = subprocess.run(rg_cmd, cwd=self.repo, capture_output=True, text=True, check=False)
+        self.assertEqual(run_rg.returncode, 0, run_rg.stderr)
+        self.assertIn("unique_needle_fn", run_rg.stdout)
+
+        # find -> executable compact_probe.py dir rewrite
+        ok_f, msg_f = self._eval("find src/ -name '*.py'", session="rw-find")
+        self.assertFalse(ok_f)
+        f_cmd = shlex.split(msg_f.split("Try: ", 1)[1])
+        run_f = subprocess.run(f_cmd, cwd=self.repo, capture_output=True, text=True, check=False)
+        self.assertEqual(run_f.returncode, 0, run_f.stderr)
+        self.assertIn("app.py", run_f.stdout)
+
+        # which, jq, and quoted unbounded pytest preserve exact rewrites
+        ok_w, msg_w = self._eval("which ruff", session="rw-which")
+        self.assertFalse(ok_w)
+        self.assertIn("toolchain.py doctor", msg_w)
+
+        ok_jq, msg_jq = self._eval("jq '.a' data.json", session="rw-jq")
+        self.assertFalse(ok_jq)
+        self.assertIn("Try: ", msg_jq)
+        self.assertIn("ae-jq", msg_jq)
+
+        ok_q, msg_q = self._eval("pytest -k 'my test'", session="rw-quoted")
+        self.assertFalse(ok_q)
+        self.assertIn("'my test'", msg_q)
+
+        # python -c repo-walking evasion blocked, legitimate probe allowed
+        ok_ev, msg_ev = self._eval('tools/quiet-run -- python3 -c "import os; print(list(os.walk(\'.\')))"', session="rw-ev")
+        self.assertFalse(ok_ev)
+        self.assertIn("code_grep", msg_ev)
+        self.assertIn("ae-graph", msg_ev)
+
+        ok_ok, msg_ok = self._eval('tools/quiet-run -- python3 -c "import json; print(json.dumps({\'ok\': True}))"', session="rw-ok")
+        self.assertTrue(ok_ok, msg_ok)
+
 
 if __name__ == "__main__":
     unittest.main()

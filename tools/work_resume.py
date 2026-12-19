@@ -331,6 +331,18 @@ def format_resume(payload: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+def _resume_card_text(root: Path) -> str:
+    try:
+        tools_dir = str(Path(__file__).resolve().parent)
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import repo_card
+
+        return repo_card.format_card(repo_card.build_card(root))
+    except (ImportError, OSError, ValueError):
+        return ""
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="Target repository root")
@@ -342,6 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--workspace", type=Path, help="Optional workspace parent for project-work dependencies")
     parser.add_argument("--max-tasks", type=int, default=5, help="Maximum tasks shown per section")
+    parser.add_argument("--no-card", action="store_true", help="Omit Turn-0 RUNTIME_CARD from text output")
     parser.add_argument("--json", action="store_true", help="Emit structured JSON output")
     args = parser.parse_args(argv)
 
@@ -356,7 +369,12 @@ def main(argv: list[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         return 1
 
-    print(json.dumps(payload, indent=2, ensure_ascii=False) if args.json else format_resume(payload))
+    if args.json:
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
+    else:
+        print(format_resume(payload))
+        if not args.no_card and (card_text := _resume_card_text(args.root)):
+            print("\n" + card_text)
     if payload.get("tracker") == "project-work":
         return int(any(bool(r["errors"]) for r in payload.get("repositories", [])))
     return 0

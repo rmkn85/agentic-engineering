@@ -164,6 +164,14 @@ class WorkResumeTests(unittest.TestCase):
         self.assertNotEqual(refused.returncode, 0)
         self.assertIn("Refused unsafe tasks_command", refused.stderr)
 
+    def test_text_output_includes_runtime_card_unless_no_card_or_json(self) -> None:
+        with_card = self.run_resume().stdout
+        self.assertIn("RUNTIME_CARD ", with_card)
+        without_card = self.run_resume("--no-card").stdout
+        self.assertNotIn("RUNTIME_CARD ", without_card)
+        payload = json.loads(self.run_resume("--json").stdout)
+        self.assertIn("tracker", payload)
+
 
 if __name__ == "__main__":
     unittest.main()

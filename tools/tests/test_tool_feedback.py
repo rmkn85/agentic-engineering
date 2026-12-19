@@ -100,6 +100,43 @@ class ToolFeedbackTests(unittest.TestCase):
             stopped_after = agent_hooks.stop(root, {"session_id": "s2"}, host="antigravity")
             self.assertEqual(stopped_after, {})
 
+    def test_central_rollup_is_anonymized_and_resolvable(self):
+        with tempfile.TemporaryDirectory() as tmp_repo, tempfile.TemporaryDirectory() as tmp_ae:
+            repo = Path(tmp_repo) / "secret-client-repo"
+            repo.mkdir()
+            ae = Path(tmp_ae)
+            rep = self._run_cli(
+                "report", "--repo", str(repo), "--ae", str(ae),
+                "--tool", "ae-graph", "--symptom", "missing-symbol",
+                "--detail", "missed SecretClassName in secret/path/mod.py",
+                "--repro", "ae-graph find SecretClassName",
+                "--ext", ".py", "--error-kind", "zero_declarations",
+            )
+            self.assertEqual(rep.returncode, 0, rep.stderr)
+            defect_id = rep.stdout.split("id=", 1)[1].split()[0]
+
+            central_file = ae / tool_feedback.CENTRAL_REL
+            self.assertTrue(central_file.is_file())
+            raw = central_file.read_text(encoding="utf-8")
+            for forbidden in ("secret-client-repo", "SecretClassName", "secret/path/mod.py", "ae-graph find"):
+                self.assertNotIn(forbidden, raw)
+            row = json.loads(raw.strip())
+            self.assertEqual(row["schema"], "tool-defect-rollup/v1")
+            self.assertEqual(row["tool"], "ae-graph")
+            self.assertEqual(row["symptom"], "missing-symbol")
+            self.assertEqual(row["ext"], ".py")
+            self.assertEqual(row["error_kind"], "zero_declarations")
+            self.assertEqual(len(row["repo_hash"]), 8)
+
+            listed = json.loads(self._run_cli("list", "--ae", str(ae), "--central", "--json").stdout)
+            self.assertEqual(listed["count"], 1)
+            self.assertEqual(listed["items"][0]["id"], defect_id)
+
+            resolved = self._run_cli("resolve", "--ae", str(ae), "--central", "--id", defect_id, "--fix", "fixed extractor")
+            self.assertEqual(resolved.returncode, 0, resolved.stderr)
+            listed_after = json.loads(self._run_cli("list", "--ae", str(ae), "--central", "--json").stdout)
+            self.assertEqual(listed_after["count"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -177,23 +177,41 @@ def _collect_extra_find(conn: sqlite3.Connection, q_low: str, kind_filter: str |
     return extras
 
 
-def _log_tool_defect(root: Path, tool: str, symptom: str, detail: str) -> None:
+def _log_tool_defect(
+    root: Path,
+    tool: str,
+    symptom: str,
+    detail: str,
+    *,
+    ext: str = "",
+    error_kind: str = "",
+) -> None:
     try:
         tools_dir = str(Path(__file__).resolve().parents[1])
         if tools_dir not in sys.path:
             sys.path.insert(0, tools_dir)
         from tool_feedback import record_tool_defect
 
-        record_tool_defect(root, tool, symptom, detail)
+        record_tool_defect(root, tool, symptom, detail, ext=ext, error_kind=error_kind)
     except (ImportError, OSError, ValueError):
         pass
+
+
+def _is_empty_indexed_file(conn: sqlite3.Connection, repo_root: Path, path: str, lang: str) -> bool:
+    if lang == "skip":
+        return False
+    fpath = repo_root / path
+    if not fpath.is_file() or fpath.stat().st_size <= 0:
+        return False
+    return conn.execute("SELECT COUNT(*) FROM nodes WHERE path = ?", (path,)).fetchone()[0] == 0
 
 
 def _zero_hit_diagnostics(conn: sqlite3.Connection, scope: ScopeInfo, q_raw: str, q_low: str) -> list[str]:
     q_norm = q_low.replace("_", "").replace("-", "")
     err_paths: list[str] = []
+    empty_code: list[tuple[str, str]] = []
     path_hits: list[str] = []
-    for path, parse_err in conn.execute("SELECT path, parse_error FROM files ORDER BY path"):
+    for path, lang, parse_err in conn.execute("SELECT path, lang, parse_error FROM files ORDER BY path"):
         p_low = path.lower()
         if q_low not in p_low and (not q_norm or q_norm not in p_low.replace("_", "").replace("-", "")):
             continue
@@ -201,9 +219,16 @@ def _zero_hit_diagnostics(conn: sqlite3.Connection, scope: ScopeInfo, q_raw: str
             err_paths.append(path)
         else:
             path_hits.append(path)
+            if _is_empty_indexed_file(conn, scope.repo_root, path, lang):
+                empty_code.append((path, lang))
     if err_paths:
         detail = f"0 hits for {q_raw!r} while matching file(s) had parse_error: {', '.join(err_paths[:3])}"
-        _log_tool_defect(scope.repo_root, "ae-graph", "missing-symbol", detail)
+        _log_tool_defect(scope.repo_root, "ae-graph", "missing-symbol", detail, ext=Path(err_paths[0]).suffix.lower(), error_kind="parse_error")
+        return [f"WARN: {detail} (logged to hook-incidents.jsonl)"]
+    if empty_code:
+        ep, elang = empty_code[0]
+        detail = f"0 symbols extracted for non-empty {elang} file matching {q_raw!r}: {ep}"
+        _log_tool_defect(scope.repo_root, "ae-graph", "missing-symbol", detail, ext=Path(ep).suffix.lower(), error_kind="zero_declarations")
         return [f"WARN: {detail} (logged to hook-incidents.jsonl)"]
     if path_hits:
         return [f"WARN: 0 symbols matched {q_raw!r}, but path(s) exist: {', '.join(path_hits[:3])} (inspect/fix extractor or log via tool_feedback.py)"]

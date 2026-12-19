@@ -252,8 +252,27 @@ def _shell_segments(cmd: str) -> list[str]:
     return [seg.strip() for seg in re.split(r"(?:&&|\|\||;|\n)+", cmd) if seg.strip()]
 
 
+_INDEX_EXEMPT = ("symbol_index.py", "observation-recall.py", "ae-graph", "ae_graph.py", "ast-grep", "sg")
+_PY_SEARCH_EVASION_RE = re.compile(
+    r"\bos\.walk\s*\(|\.rglob\s*\(|glob\.glob\([^)]*recursive\s*=\s*True|"
+    r"subprocess\.[A-Za-z_]+\(\s*\[?\s*['\"](?:rg|find|which)['\"]"
+)
+_PY_INTERP_RE = re.compile(r"^python(?:\d+(?:\.\d+)*)?$")
+
+
+def _is_python_search_segment(seg: str) -> bool:
+    if not _PY_SEARCH_EVASION_RE.search(seg):
+        return False
+    try:
+        tokens = shlex.split(seg)
+    except ValueError:
+        tokens = seg.split()
+    has_py = any(_PY_INTERP_RE.match(Path(t).name) for t in tokens)
+    return has_py and any(t == "-c" or t.startswith("-c") for t in tokens)
+
+
 def _is_unindexed_rg_segment(seg: str) -> bool:
-    if "symbol_index.py" in seg or "observation-recall.py" in seg:
+    if any(tok in seg for tok in _INDEX_EXEMPT):
         return False
     # Ignore downstream pipe filtering (e.g. `pytest | grep foo`)
     head = seg.split("|", 1)[0].strip()
@@ -333,6 +352,8 @@ def audit_transcript(path: Path) -> dict[str, int]:
     read_spans: dict[str, set[tuple[int | None, int | None]]] = {}
     duplicate_reads = 0
     unindexed_rg_calls = 0
+    python_search_workarounds = 0
+    hook_denials = sum(1 for o in outputs if "efficiency-guard (" in o or "LOOP_STOP:" in o)
 
     for name, args in calls:
         low = name.lower()
@@ -368,6 +389,8 @@ def audit_transcript(path: Path) -> dict[str, int]:
             unindexed_rg_calls += 1
         elif low in SHELL_TOOLS:
             cmd = str(args.get("CommandLine") or args.get("command") or args.get("cmd") or "")
+            if _is_python_search_segment(cmd):
+                python_search_workarounds += 1
             for seg in _shell_segments(cmd):
                 if _is_unindexed_rg_segment(seg):
                     unindexed_rg_calls += 1
@@ -390,27 +413,38 @@ def audit_transcript(path: Path) -> dict[str, int]:
         "verbose_json_bytes": verbose_json_bytes,
         "duplicate_reads": duplicate_reads,
         "unindexed_rg_calls": unindexed_rg_calls,
+        "python_search_workarounds": python_search_workarounds,
+        "hook_denials": hook_denials,
     }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--transcript", required=True, help="Path to JSONL agent transcript")
+    parser.add_argument("--extended", action="store_true", help="Always emit all extended counters")
+    parser.add_argument("--json", action="store_true", help="Emit JSON scorecard")
     args = parser.parse_args(argv)
     tpath = Path(args.transcript)
     if not tpath.is_file():
         print(f"usage_audit: missing transcript: {tpath}", file=sys.stderr)
         return 2
     scores = audit_transcript(tpath)
-    for key in (
+    if args.json:
+        print(json.dumps(scores, sort_keys=True))
+        return 0
+    base_keys = (
         "raw_tool_bytes",
         "polling_loops",
         "repeated_banner_hits",
         "verbose_json_bytes",
         "duplicate_reads",
         "unindexed_rg_calls",
-    ):
+    )
+    for key in base_keys:
         print(f"{key}\t{scores[key]}")
+    for key in ("python_search_workarounds", "hook_denials"):
+        if args.extended or scores[key] > 0:
+            print(f"{key}\t{scores[key]}")
     return 0
 
 

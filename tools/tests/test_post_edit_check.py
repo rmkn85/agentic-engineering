@@ -82,6 +82,26 @@ class PostEditCheckTests(unittest.TestCase):
             self.assertEqual(len(incidents), 1)
             self.assertEqual(json.loads(incidents[0])["kind"], "hook_error")
 
+    def test_changed_checks_dirty_and_untracked_files(self):
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "-C", str(root), "init", "-q", "-b", "main"], check=True)
+            (root / "clean.py").write_text("x = 1\n", encoding="utf-8")
+            subprocess.run(["git", "-C", str(root), "add", "clean.py"], check=True)
+            subprocess.run(
+                ["git", "-C", str(root), "-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init"],
+                check=True,
+            )
+            (root / "broken_new.py").write_text("def oops(:\n", encoding="utf-8")
+            res = subprocess.run(
+                [sys.executable, str(TOOLS / "post_edit_check.py"), "--root", str(root), "--changed"],
+                capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res.returncode, 1)
+            self.assertIn("broken_new.py", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

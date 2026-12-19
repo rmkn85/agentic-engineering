@@ -140,6 +140,26 @@ class UsageAuditTests(unittest.TestCase):
         self.assertEqual(scores["duplicate_reads"], 1)
         self.assertEqual(scores["unindexed_rg_calls"], 1)
 
+    def test_exempts_ae_graph_and_counts_python_workarounds_and_hook_denials(self):
+        events = [
+            {"type": "PLANNER_RESPONSE", "tool_calls": [
+                {"name": "run_command", "arguments": {"CommandLine": "./tools/ae-graph find foo --repo ."}},
+                {"name": "run_command", "arguments": {"CommandLine": "ast-grep run -p 'def $F' src/"}},
+                {"name": "run_command", "arguments": {"CommandLine": 'python3 -c "import os; print(list(os.walk(\'.\')))"'}},
+            ]},
+            {"type": "TOOL_RESPONSE", "source": "TOOL", "content": "tool call denied: efficiency-guard (code_grep): Use ae-graph\n"},
+            {"type": "TOOL_RESPONSE", "source": "TOOL", "content": "LOOP_STOP: blocked 3x consecutively\n"},
+        ]
+        res, scores = self._run_audit(events)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(scores["unindexed_rg_calls"], 0)
+        self.assertEqual(scores["python_search_workarounds"], 1)
+        self.assertEqual(scores["hook_denials"], 2)
+
+        tpath = self.root / "transcript.jsonl"
+        ext = subprocess.run([sys.executable, str(TOOL), "--extended", "--transcript", str(tpath)], capture_output=True, text=True, check=True)
+        self.assertEqual(len(ext.stdout.strip().splitlines()), 8)
+
 
 if __name__ == "__main__":
     unittest.main()

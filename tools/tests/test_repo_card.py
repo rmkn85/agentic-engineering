@@ -75,6 +75,23 @@ class RepoCardTests(unittest.TestCase):
             self.assertIn("python ", rendered)
             self.assertIn("tool_feedback.py", rendered)
 
+    def test_central_defects_shown_only_for_ae_root(self):
+        import tool_feedback
+
+        with tempfile.TemporaryDirectory() as tmp_ae, tempfile.TemporaryDirectory() as tmp_other:
+            ae = Path(tmp_ae)
+            (ae / "tools").mkdir()
+            other = Path(tmp_other)
+            tool_feedback.record_tool_defect(other, "ae-graph", "missing-symbol", "missed", ext=".py", error_kind="zero_declarations", ae_root=ae)
+
+            ae_card = repo_card.build_card(ae, ae_root=ae)
+            self.assertEqual(ae_card["central_defects"], 1)
+            self.assertIn("DEFECTS: central=1", repo_card.format_card(ae_card))
+
+            other_card = repo_card.build_card(other, ae_root=ae)
+            self.assertEqual(other_card["central_defects"], 0)
+            self.assertNotIn("DEFECTS: central=", repo_card.format_card(other_card))
+
 
 if __name__ == "__main__":
     unittest.main()
