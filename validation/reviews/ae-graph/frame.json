@@ -1,0 +1,116 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "ae3232fbff967c503914abade5fd601d2922953035467e2cd5b00df5d12e66b9",
+    "failure_sha256": "ac33d67d843c93e22be5f5a34abef060aa86f364252aebc1f240d84b1b49c11c",
+    "frame": {
+      "criteria": [
+        {
+          "id": "C1",
+          "requirement": "Document in `references/` the unified pluggable code-graph specification, researched industry failure modes (Claude Code vector RAG staleness, Cursor worktree duplication without Merkle+overlay split, Aider `repomap` `mtime`-keyed `diskcache`, `codebase-memory-mcp` `#351`/`#489`/`#678`/`#1133`/`#2945`, `GitNexus` `#1259` worktree slug/doc mutation, `serena` absolute-path cache poisoning/startup-`cwd` lock-in/unpinned LSP downloads, `SCIP`/`Zoekt` committed-branch blindness as primary layer), and license/supply-chain audit (`PolyForm-Noncommercial-1.0.0`, `GPL-3.0`, `tree-sitter-language-pack >= 1.0` runtime downloads, `sqlglot[c]` native mypyc wheels, archived `kuzu` and `stack-graphs`).",
+          "check": "Inspect `references/` documents for every cited tool, issue ID, license/archive status, and architectural mitigation (commit-anchored Merkle + overlay split, pinned offline dependencies), and verify project manifests/locks introduce none of the disqualified packages or runtime auto-downloaders."
+        },
+        {
+          "id": "C2",
+          "requirement": "Provide the Phase 1 MVP (`ae-graph`) behind a single stable CLI interface with pluggable `GraphProvider` and `OverlayProvider` SPI contracts (keeping committed/external indexes as overlay rather than blind primary truth) and terse TSV pull-query output for P2 token efficiency.",
+          "check": "Inspect the `GraphProvider` and `OverlayProvider` SPI boundaries, plug in a minimal test/mock overlay provider without modifying callers, invoke `ae-graph` queries via the single interface, and confirm outputs are compact tab-separated rows free of verbose prose or duplicate payload bloat."
+        },
+        {
+          "id": "C3",
+          "requirement": "P1 correctness: newly written untracked source files must be immediately discoverable before `git add` instead of being omitted by `git ls-files -s -z` enumeration alone.",
+          "check": "Create a new untracked source file defining a unique symbol inside a temporary git fixture without staging it, query both `ae-graph` and `symbol_index.py`, and confirm the new symbol appears immediately."
+        },
+        {
+          "id": "C4",
+          "requirement": "P1 correctness: same-second, same-byte-length edits must be detected via content hashing rather than relying solely on `mtime` and file size.",
+          "check": "Overwrite a symbol in a fixture file with a different same-length identifier while preserving the file's exact `mtime` and byte length, re-query `ae-graph` and `symbol_index.py`, and verify the updated symbol replaces the stale one."
+        },
+        {
+          "id": "C5",
+          "requirement": "P1 correctness: tracked files outside a sparse-checkout cone must not be silently dropped or misclassified as `lang=skip`.",
+          "check": "Configure a temporary git fixture with sparse-checkout excluding a tracked source file, run indexing/queries, and verify the excluded tracked file is either indexed from git metadata/objects or explicitly reported with an accurate non-`lang=skip` status rather than silently dropped."
+        },
+        {
+          "id": "C6",
+          "requirement": "P1 scope fidelity: every query response must emit a mandatory `SCOPE` header identifying `repo`, `branch`, `head`, and `root`, and files originating from synced or vendored locations must be explicitly tagged.",
+          "check": "Run `ae-graph` queries against fixtures containing regular, synced, and vendored source files; confirm every response begins with a `SCOPE` header matching actual `repo`, `branch`, `head`, and `root` values and that synced/vendored matches carry explicit provenance tags."
+        },
+        {
+          "id": "C7",
+          "requirement": "P1 worktree and branch isolation: querying different branches or linked worktrees (including from another startup `cwd`) must never mix symbols, leak absolute paths across worktrees, duplicate full commit-anchored indexes, or mutate repository docs.",
+          "check": "Create two linked worktrees on distinct branches sharing base commits with divergent edits, invoke queries for each from a different `cwd` via explicit repo targeting, assert zero cross-worktree path/symbol leakage, zero uncommitted doc mutations, and shared base cache reuse."
+        },
+        {
+          "id": "C8",
+          "requirement": "P1 blind-spot fixes and guard allowlisting: index `.cjs` files, handle `.cs` using `'csharp'` without crashing on the pinned `tree-sitter-language-pack==0.9.1` ABI mismatch (`ValueError: Incompatible Language version 15. Must be between 13 and 14`) or adding unpinned downloads, and update `efficiency_guard.py` to allow `rg` searches on `.cjs` and `.cs`.",
+          "check": "Index fixtures containing `.cjs` and `.cs` symbols through `symbol_index.py` and `ae-graph` (asserting `.cjs` symbols are extracted and `.cs` neither crashes with ABI `ValueError` nor silently disappears without explicit fallback/status), and confirm `efficiency_guard.py` policy matches D2 (keeps code `rg` blocked while allowlisting `ae-graph`/`ae_graph.py`)."
+        },
+        {
+          "id": "C9",
+          "requirement": "P1 syntax-error resilience: half-written or syntactically invalid Python files must salvage valid symbols instead of letting `ast.parse` `SyntaxError` drop the entire file.",
+          "check": "Add a Python fixture containing valid class/function definitions alongside an incomplete syntax error, run `ae-graph`, and confirm the valid symbols are returned."
+        },
+        {
+          "id": "C10",
+          "requirement": "P1 naming-mismatch prevention: symbol search must match token-equivalent identifiers across naming styles (for example `opening_art` matching `OpeningArtManifest`) rather than relying solely on case-sensitive or literal substring matching.",
+          "check": "Index a fixture declaring `OpeningArtManifest` (and snake_case counterpart), query with `opening_art` (and reverse casing/token forms), and confirm token-equivalent hits are returned."
+        },
+        {
+          "id": "C11",
+          "requirement": "P1/P2 signal accuracy: GDScript files using valid Godot 4.x syntax must not emit false `has_error` warnings when declarations are salvaged by the bundled grammar, while genuinely broken files remain distinguishable.",
+          "check": "Index a fixture with representative valid Godot 4.x GDScript declarations that previously triggered bundled grammar errors plus a genuinely corrupted file; verify valid declarations are extracted with no spurious `has_error` warning and genuine parse failures are still surfaced."
+        },
+        {
+          "id": "C12",
+          "requirement": "P2 Turn-0 discovery: integrate a compact architectural `REPO_MAP` into `repo_card.py` (`RUNTIME_CARD`) while excluding minified and vendor bundles from the top-8 PageRank slots.",
+          "check": "Run `repo_card.py` on a fixture mixing core source modules with minified/vendor bundles (such as `*.min.js` and `vendor/`), confirm `RUNTIME_CARD` includes a bounded compact `REPO_MAP`, and verify none of the top-8 ranked entries are minified or vendor artifacts."
+        },
+        {
+          "id": "C13",
+          "requirement": "P2 guidance-budget discipline: changes must produce zero growth in the `default_reading` guidance budget.",
+          "check": "Run the guidance-budget check and compare `default_reading` totals against the pre-change baseline, confirming delta <= 0."
+        },
+        {
+          "id": "C14",
+          "requirement": "P3 performance without compromising P1: use shared immutable content-addressed caching, single-startup shims, and batched SQLite writes while preserving all P1 freshness guarantees.",
+          "check": "Inspect the caching, shim, and SQLite write paths and execute warm/cold runs: confirm cache keys derive from immutable content/commit hashes (never `mtime`), SQLite inserts/updates are batched in transactions, shim execution avoids repeated startup overhead, and warm-cache queries still reflect untracked and same-second/same-size edits."
+        },
+        {
+          "id": "C15",
+          "requirement": "`toolchain-smoke` must exercise `ae-graph` cleanly against the pinned offline toolchain.",
+          "check": "Inspect and execute `toolchain-smoke` offline and confirm it invokes `ae-graph`, asserts healthy exit status and expected `SCOPE`/query output, and completes without network fetches."
+        },
+        {
+          "id": "C16",
+          "requirement": "Provide mutation-guarded regression tests proving every key P1-P3 and blind-spot invariant is actively caught if broken.",
+          "check": "Run the regression suite (all pass) and verify `make prove` catches the new `ae-graph` mutation proofs."
+        }
+      ],
+      "discrepancies": [
+        {
+          "id": "D1",
+          "problem": "Pinned tree-sitter-language-pack==0.9.1 raises ValueError: Incompatible Language version 15 (must be 13-14) on csharp while >=1.0 is forbidden due to runtime grammar downloads.",
+          "resolution": "Keep tree-sitter-language-pack pinned <1.0 and cover C# with deterministic stdlib regex fallback in tools/ae_graph/extractors_poly.py (no unpinned downloads).",
+          "evidence": [
+            {
+              "path": "validation/reviews/ae-graph/abi-evidence.txt",
+              "sha256": "73ef43b01fd66ced8ec01f66b8fc3abb5bc52f76ac1b1a9efa9a7138e28a2de6"
+            }
+          ]
+        },
+        {
+          "id": "D2",
+          "problem": "Phase A framing inferred allowing raw rg on .cjs/.cs in efficiency_guard.py, whereas evidence.md flagged the guard-vs-indexer blind spot (code grep blocked while indexer skipped .cjs/.cs).",
+          "resolution": "Keep efficiency_guard.py blocking raw code grep (rg) on .cjs/.cs, allowlist ae-graph/ae_graph.py, and fix indexing of .cjs/.cs in symbol_index.py and ae-graph.",
+          "evidence": [
+            {
+              "path": "validation/reviews/ae-graph/abi-evidence.txt",
+              "sha256": "73ef43b01fd66ced8ec01f66b8fc3abb5bc52f76ac1b1a9efa9a7138e28a2de6"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "sha256": "af3415738a6fa88b852933d8f29cf7cfd9f2cf673781e40f00e7d8273f371e97"
+}

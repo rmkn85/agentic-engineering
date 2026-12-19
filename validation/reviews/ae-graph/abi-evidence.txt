@@ -1,0 +1,6 @@
+D1 (csharp ABI v15 on pinned tree-sitter-language-pack==0.9.1):
+- Observed error: ValueError: Incompatible Language version 15. Must be between 13 and 14
+- Resolution: Keep tree-sitter-language-pack pinned <1.0 (zero runtime downloads) and implement deterministic stdlib regex fallback in tools/ae_graph/extractors_poly.py (verified by tools/tests/test_ae_graph.py and 23 files / 114 declarations extracted on a real multi-language repository).
+
+D2 (C8 efficiency_guard policy for .cjs/.cs):
+- Resolution: Do NOT weaken efficiency_guard.py to allow raw code grep (rg) on .cjs/.cs; instead fix symbol_index.py and ae-graph so .cjs and .cs are indexed directly (and allowlist ae-graph / ae_graph.py).

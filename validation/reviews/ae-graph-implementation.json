@@ -1,0 +1,36 @@
+{
+  "base": "c21d88485a6b2ab36889b056669e5ac5ee8da762",
+  "failure_evidence": "validation/reviews/ae-graph/evidence.md",
+  "files": {
+    "Makefile": "21bb3c21a277c1a03784dbecca498742c0fbf80b8a18ee5b1e5f98dd1277685c",
+    "references/code-graph-interface-2026-12.md": "6a2eb1fd3fe8dd2272a3aa5bb77508ef4865e0c298ff22c9136440661a0da4bd",
+    "tools/ae_graph.py": "9da61d5a786cb249ed49e17ed9a7a06d7bed6836238a72d58a5918f29af7ca73",
+    "tools/ae_graph/__init__.py": "fe910639753ccb028169cebc66efff0125639a099784f47399429096e9c20e91",
+    "tools/ae_graph/cli.py": "6c3befd8e8f0e8fc1f3d61769a57e66ba46aff1398077537e7a52d9140ae4b2d",
+    "tools/ae_graph/extractors.py": "175b77f430f17af77522f45d2a7f8968519e36f47ff2b6b292304a7a82cea5c7",
+    "tools/ae_graph/extractors_poly.py": "56757db191d1f4d76f8e293ae50b9bbf182a429ee6615e74fb406bfbc404f4c1",
+    "tools/ae_graph/extractors_py.py": "921ff0a7b3091122d21b89fbb143175bdb7a6cf7a4cf81e6b05b94042b0b3fc6",
+    "tools/ae_graph/git_state.py": "9ff5cfbdb15176277d055f94fe776a42667dda9f74e9fffce87bf3341f7e33db",
+    "tools/ae_graph/linker.py": "b56b7e9e0721881a9a175dd3313fbe710b9ffe1071ae1d16c9bbd9cb70d43710",
+    "tools/ae_graph/queries.py": "dec5377afffacce1f20f118f352e57a8c466df170c82f8897d885143d5fdbfb2",
+    "tools/ae_graph/schema.py": "063b3d2ff71b7e3c662da8128e6fd24b00a1df85732114ac2db4f032229dedd9",
+    "tools/ae_graph/store.py": "7717f04c84fbe033f5be92d9928ebb937f161a10d6d40def31a345cbb2b018dd",
+    "tools/efficiency_guard.py": "289caad771a19235d1f89dc215fdeec6766c39b7ca6f566684ad75aee10ff678",
+    "tools/repo_card.py": "d268512c29cb33b91c2ed7ba3b9b845be665324fdeb5f81c8fe4b3f3492be465",
+    "tools/symbol_index.py": "7df74e6a8d92339e375b6df443d007bd9286e178bfb8a81b1e9469a02eb5506d"
+  },
+  "framing": "validation/reviews/ae-graph/frame.json",
+  "input_hashes": {
+    "failure_evidence": "ac33d67d843c93e22be5f5a34abef060aa86f364252aebc1f240d84b1b49c11c",
+    "framing": "9091e44be8f340fffd4af7d2b98c4636b9f3e3109c93ccaaef39df09bb721599",
+    "request": "ae3232fbff967c503914abade5fd601d2922953035467e2cd5b00df5d12e66b9"
+  },
+  "report": {
+    "path": "validation/reviews/ae-graph/report.md",
+    "sha256": "c901c4f5700781291d88bb1222be92207efd6672eeb7fde2689338ffc5a77089"
+  },
+  "request": "validation/reviews/ae-graph/request.md",
+  "schema": "methodology-review/v1",
+  "scope": "Independent Phase B blind re-verification of pluggable ae-graph MVP, failure-mode specification, symbol_index.py P1 alignment, repo_card.py Turn-0 REPO_MAP, efficiency_guard.py allowlist, toolchain-smoke, and mutation proofs (F1-F3 resolved).",
+  "verdict": "accepted"
+}
