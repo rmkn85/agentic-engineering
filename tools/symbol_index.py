@@ -590,7 +590,7 @@ def _git_tracked_state(repo: Path) -> tuple[bool, dict[str, str], set[str]]:
             continue
         meta, path_b = rec.split(b"\t", 1)
         parts = meta.split(b" ")
-        if len(parts) < 3 or parts[0] == b"160000":
+        if len(parts) < 3 or parts[0] in (b"120000", b"160000"):
             continue
         rel = os.fsdecode(path_b)
         blobs.setdefault(rel, parts[1].decode("ascii", errors="replace"))

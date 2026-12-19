@@ -287,6 +287,15 @@ class SymbolIndexTests(unittest.TestCase):
         self.write("broken_py.py", "class SalvagedCls:\n    def ok(self):\n        return (\n")
         self.assertIn("SalvagedCls", self.run_cli("find", "--repo", str(self.repo), "SalvagedCls").stdout)
 
+    def test_tracked_git_symlink_skipped(self):
+        self.write("real_sym.py", "def real_target():\n    return 1\n")
+        os.symlink("real_sym.py", self.repo / "alias_sym.py")
+        self.git("add", "real_sym.py", "alias_sym.py")
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "symlink")
+        out = self.run_cli("find", "--repo", str(self.repo), "real_target").stdout
+        self.assertIn("real_sym.py", out)
+        self.assertNotIn("alias_sym.py", out)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,7 +8,7 @@ from collections import deque
 from pathlib import Path
 
 from .git_state import _git_cmd, _is_multi_repo_parent, read_head_fast, synced_label
-from .linker import compute_pagerank
+from .linker import compute_pagerank, is_test_path, is_vendor_or_minified, load_top_symbols
 from .schema import NAME_TO_TIER, TIER_NAMES, EdgeTier, ScopeInfo, split_ident_tokens
 from .store import DEFAULT_DB_REL, sync_graph
 
@@ -124,12 +124,10 @@ def cmd_map(args: argparse.Namespace) -> int:
             elif sid.startswith("node:") and "::" in sid:
                 focus_files.add(sid[5:].split("::", 1)[0])
     ranks = compute_pagerank(conn, focus_files=focus_files) if focus_files else dict(conn.execute("SELECT path, score FROM pagerank"))
-    top_syms: dict[str, list[str]] = {}
-    for path, name, s_ln in conn.execute("SELECT path, name, start_line FROM nodes WHERE kind IN ('class', 'func', 'table', 'view') ORDER BY path, start_line"):
-        lst = top_syms.setdefault(path, [])
-        if len(lst) < 3 and name not in lst:
-            lst.append(f"{name}:{s_ln}")
+    top_syms = load_top_symbols(conn, include_lines=True)
     ordered = sorted(ranks.items(), key=lambda kv: (-kv[1], kv[0]))
+    if not focus_files:
+        ordered = [(p, s) for p, s in ordered if not is_vendor_or_minified(p)]
     char_budget = max(120, args.budget * 4)
     used = 0
     rows: list[str] = []
@@ -242,17 +240,60 @@ def _traverse_edges(
     return hits
 
 
+def _hit_path(node_id: str, node_meta: dict[str, tuple[str, int, str, str]]) -> str:
+    if node_id in node_meta:
+        return node_meta[node_id][0]
+    if node_id.startswith("file:"):
+        return node_id[5:]
+    return ""
+
+
+def _dedupe_hits(
+    hits: list[tuple[int, str, str, str, int, int]],
+) -> list[tuple[int, str, str, int, list[int]]]:
+    grouped: dict[tuple[str, str], tuple[int, int, set[int]]] = {}
+    for hop, nxt, kind, _src_id, tier, call_ln in hits:
+        key = (nxt, kind)
+        cur = grouped.get(key)
+        if cur is None:
+            grouped[key] = (hop, tier, {call_ln} if call_ln > 0 else set())
+            continue
+        min_hop, best_tier, lines = cur
+        if call_ln > 0:
+            lines.add(call_ln)
+        grouped[key] = (min(min_hop, hop), min(best_tier, tier), lines)
+    out = [(hop, nxt, kind, tier, sorted(lines)) for (nxt, kind), (hop, tier, lines) in grouped.items()]
+    out.sort(key=lambda item: (item[0], item[3], item[1], item[2]))
+    return out
+
+
+def _format_callsite_suffix(lines: list[int], decl_line: int) -> str:
+    if not lines:
+        return ""
+    if len(lines) == 1:
+        return f"\t@{lines[0]}" if lines[0] != decl_line else ""
+    shown = ",".join(str(x) for x in lines[:3])
+    ellipsis = "..." if len(lines) > 3 else ""
+    return f"\tx{len(lines)}@{shown}{ellipsis}"
+
+
 def _cmd_graph_walk(args: argparse.Namespace, direction: str) -> int:
     conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
     max_tier = _resolve_min_tier(args.min_tier, EdgeTier.HEURISTIC_REF)
     seeds = _match_seeds(conn, args.symbol)
     node_meta = _load_node_meta(conn)
-    hits = _traverse_edges(conn, seeds, direction, max(1, min(args.depth, 3)), max_tier)
+    deduped = _dedupe_hits(_traverse_edges(conn, seeds, direction, max(1, min(args.depth, 3)), max_tier))
     conn.close()
-    rows = [f"h{h}\t{TIER_NAMES.get(t, 'ast')}\t{k}\t{_node_display(nxt, node_meta)}" for h, nxt, k, _, t, _ in hits[:40]]
-    if len(hits) > 40:
-        rows.append(f"+{len(hits) - 40} more")
-    items = [{"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt, "line": ln} for h, nxt, k, _, t, ln in hits[:40]]
+    rows: list[str] = []
+    for h, nxt, k, t, lines in deduped[:40]:
+        decl_ln = node_meta[nxt][1] if nxt in node_meta else 1
+        rows.append(f"h{h}\t{TIER_NAMES.get(t, 'ast')}\t{k}\t{_node_display(nxt, node_meta)}{_format_callsite_suffix(lines, decl_ln)}")
+    if len(deduped) > 40:
+        rows.append(f"+{len(deduped) - 40} more")
+    items = [
+        {"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt, "count": max(1, len(lines)), "lines": lines[:10]}
+        for h, nxt, k, t, lines in deduped[:40]
+    ]
     return _emit(scope, counts, rows, {"seeds": seeds, "items": items}, args.json)
 
 
@@ -267,20 +308,22 @@ def cmd_impact(args: argparse.Namespace) -> int:
     else:
         seeds = _match_seeds(conn, args.target or "")
     node_meta = _load_node_meta(conn)
-    hits = _traverse_edges(conn, seeds, "in", max(1, min(args.max_hops, 4)), max_tier)
+    deduped = _dedupe_hits(_traverse_edges(conn, seeds, "in", max(1, min(args.max_hops, 4)), max_tier))
     conn.close()
     tests: set[str] = set()
-    rows: list[str] = []
-    for h, nxt, kind, _, tier, _ in hits[:50]:
-        disp = _node_display(nxt, node_meta)
-        if kind == "TESTS" or "/test_" in disp or disp.startswith("test_"):
-            tests.add(disp.split("\t", 1)[0])
-        rows.append(f"h{h}\t{TIER_NAMES.get(tier, 'ast')}\t{kind}\t{disp}")
-    if len(hits) > 50:
-        rows.append(f"+{len(hits) - 50} more")
+    for _, nxt, kind, _, _ in deduped:
+        hpath = _hit_path(nxt, node_meta)
+        if hpath and (kind == "TESTS" or is_test_path(hpath)):
+            tests.add(hpath)
+    ordered = sorted(deduped, key=lambda item: (is_test_path(_hit_path(item[1], node_meta)), item[0], item[3], item[1], item[2]))
+    rows = [f"h{h}\t{TIER_NAMES.get(tier, 'ast')}\t{kind}\t{_node_display(nxt, node_meta)}" for h, nxt, kind, tier, _ in ordered[:30]]
+    if len(ordered) > 30:
+        rows.append(f"+{len(ordered) - 30} more")
     if tests:
-        rows.append("TESTS: " + ", ".join(sorted(tests)[:10]))
-    items = [{"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt} for h, nxt, k, _, t, _ in hits[:50]]
+        sorted_tests = sorted(tests)
+        suffix = f" (+{len(sorted_tests) - 10} more)" if len(sorted_tests) > 10 else ""
+        rows.append("TESTS: " + ", ".join(sorted_tests[:10]) + suffix)
+    items = [{"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt} for h, nxt, k, t, _ in ordered[:30]]
     return _emit(scope, counts, rows, {"seeds": seeds, "items": items, "tests": sorted(tests)}, args.json)
 
 

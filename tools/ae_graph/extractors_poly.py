@@ -10,11 +10,15 @@ _PROVIDER = "builtin-core"
 _CLASS_NODES = frozenset({
     "struct_item", "enum_item", "trait_item", "class_declaration",
     "interface_declaration", "record_declaration", "type_spec",
-    "class_specifier", "struct_specifier",
+    "class_specifier", "struct_specifier", "type_definition",
 })
 _FUNC_NODES = frozenset({
     "function_item", "function_declaration", "method_declaration",
     "function_definition", "constructor_declaration", "method",
+})
+_DECL_WRAPPERS = frozenset({
+    "function_declarator", "pointer_declarator", "reference_declarator",
+    "parenthesized_declarator", "attributed_declarator",
 })
 
 _CS_JAVA_TYPE_RE = re.compile(
@@ -28,10 +32,26 @@ _CS_JAVA_METHOD_RE = re.compile(
 _CS_JAVA_IMPORT_RE = re.compile(r"^\s*(?:using|import)\s+(?:static\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*;")
 _RUST_DECL_RE = re.compile(r"^\s*(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?(struct|enum|trait|impl|fn)\s+([A-Za-z_][A-Za-z0-9_]*)")
 _GO_DECL_RE = re.compile(r"^\s*(?:(type)\s+([A-Za-z_][A-Za-z0-9_]*)\s+(?:struct|interface)|(func)\s+(?:\([^)]*\)\s*)?([A-Za-z_][A-Za-z0-9_]*)\s*\()")
+_CC_ATTR_RE = re.compile(r"__attribute__\s*\(\([^)]*\)\)\s*")
+_CC_TYPEDEF_FN_RE = re.compile(r"^\s*typedef\b.*\(\s*\*\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)")
 _CC_TYPE_RE = re.compile(r"^\s*(?:template\s*<[^>]+>\s*)?(class|struct)\s+([A-Za-z_][A-Za-z0-9_]*)")
-_CC_FUNC_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_:*&<>\s]*\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*(?:const\s*)?\{?\s*$")
+_CC_FUNC_RE = re.compile(
+    r"^(?:[A-Za-z_][A-Za-z0-9_:*&<>\s]*\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\([^;]*\)\s*(?:const\s*)?(?:\{[^}]*\})?\s*\{?\s*$"
+)
 _RUBY_DECL_RE = re.compile(r"^\s*(class|module|def)\s+([A-Za-z_][A-Za-z0-9_.:!?=]*)")
 _SKIP_CC_NAMES = frozenset({"if", "for", "while", "switch", "catch", "return", "else"})
+
+
+def _find_decl_ident(node, depth: int = 0):
+    if depth > 6:
+        return None
+    for child in node.children:
+        if "identifier" in child.type or child.type == "name":
+            return child
+    for child in node.children:
+        if child.type in _DECL_WRAPPERS and (found := _find_decl_ident(child, depth + 1)):
+            return found
+    return None
 
 
 def _extract_ts(text: str, lang: str, parser) -> FileExtraction:
@@ -42,7 +62,7 @@ def _extract_ts(text: str, lang: str, parser) -> FileExtraction:
     while stack:
         node = stack.pop()
         if node.type in _CLASS_NODES or node.type in _FUNC_NODES:
-            ident = next((c for c in node.children if "identifier" in c.type or c.type == "name"), None)
+            ident = _find_decl_ident(node)
             if ident is not None:
                 name = ident.text.decode("utf-8", "replace").strip()
                 s_ln, e_ln = node.start_point[0] + 1, node.end_point[0] + 1
@@ -74,6 +94,15 @@ def _cs_java_line(relpath: str, ln: int, raw: str, out: FileExtraction) -> None:
         out.nodes.append(NodeRec("method", m.group(1), m.group(1), compact_text(raw), ln, ln))
 
 
+def _cc_regex_line(ln: int, raw: str, out: FileExtraction) -> None:
+    if m := _CC_TYPE_RE.match(raw):
+        out.nodes.append(NodeRec("class", m.group(2), m.group(2), compact_text(raw), ln, ln))
+    elif m := _CC_TYPEDEF_FN_RE.match(raw):
+        out.nodes.append(NodeRec("class", m.group(1), m.group(1), compact_text(raw), ln, ln))
+    elif (m := _CC_FUNC_RE.match(_CC_ATTR_RE.sub("", raw))) and m.group(1) not in _SKIP_CC_NAMES:
+        out.nodes.append(NodeRec("func", m.group(1), m.group(1), compact_text(raw), ln, ln))
+
+
 def _other_regex_line(lang: str, ln: int, raw: str, out: FileExtraction) -> None:
     if lang == "rust" and (m := _RUST_DECL_RE.match(raw)):
         kind = "func" if m.group(1) == "fn" else "class"
@@ -86,10 +115,7 @@ def _other_regex_line(lang: str, ln: int, raw: str, out: FileExtraction) -> None
         kind = "func" if m.group(1) == "def" else "class"
         out.nodes.append(NodeRec(kind, m.group(2), m.group(2), compact_text(raw), ln, ln))
     elif lang in ("c", "cpp"):
-        if m := _CC_TYPE_RE.match(raw):
-            out.nodes.append(NodeRec("class", m.group(2), m.group(2), compact_text(raw), ln, ln))
-        elif (m := _CC_FUNC_RE.match(raw)) and m.group(1) not in _SKIP_CC_NAMES:
-            out.nodes.append(NodeRec("func", m.group(1), m.group(1), compact_text(raw), ln, ln))
+        _cc_regex_line(ln, raw, out)
 
 
 def extract_polyglot(

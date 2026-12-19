@@ -54,6 +54,33 @@ _GD_FUNC_RE = re.compile(r"^\s*(?:static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)")
 _GD_CONST_RE = re.compile(r"^\s*const\s+([A-Z][A-Z0-9_]*)")
 _GD_PRELOAD_RE = re.compile(r'(?:preload|load)\(\s*["\'](res://[^"\']+)["\']\s*\)')
 _GD_ENV_RE = re.compile(r'OS\.get_environment\(\s*["\']([A-Za-z0-9_]+)["\']')
+_GD_TYPE_REF_RE = re.compile(r"(?::|->|\bis)\s+([A-Z][A-Za-z0-9_]*)\b")
+_GD_STATIC_REF_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\.(?:new|[a-z_][A-Za-z0-9_]*)\s*\(")
+_GD_CALL_RE = re.compile(r"\b([a-z_][A-Za-z0-9_]*)\s*\(")
+_GD_SKIP_TYPES = frozenset({
+    "Node", "Node2D", "Node3D", "Control", "Object", "RefCounted", "Resource",
+    "PackedScene", "String", "StringName", "Array", "Dictionary", "Vector2",
+    "Vector3", "Vector4", "Transform2D", "Transform3D", "Basis", "Quaternion",
+    "Color", "Rect2", "AABB", "Plane", "Callable", "Signal", "Variant", "OS",
+    "Engine", "Input", "Time", "DirAccess", "FileAccess", "JSON", "Marshalls",
+    "Math", "PhysicsServer3D", "RenderingServer", "PackedStringArray",
+    "PackedByteArray", "PackedInt32Array", "PackedFloat32Array",
+    "PackedVector2Array", "PackedVector3Array", "Error", "Mesh",
+    "MeshInstance3D", "Camera3D", "Skeleton3D", "Skin", "Shader", "Material",
+    "StandardMaterial3D", "Texture2D", "Image",
+})
+_GD_SKIP_CALLS = frozenset({
+    "if", "elif", "for", "while", "match", "return", "func", "preload", "load",
+    "print", "prints", "printt", "printerr", "push_error", "push_warning",
+    "assert", "range", "len", "str", "int", "float", "bool", "abs", "absf",
+    "absi", "min", "max", "minf", "maxf", "clamp", "clampf", "lerp", "lerpf",
+    "round", "floor", "ceil", "sqrt", "sin", "cos", "tan", "atan2", "deg_to_rad",
+    "rad_to_deg", "is_finite", "is_nan", "is_inf", "is_instance_valid", "typeof",
+    "super", "await", "yield", "has", "get", "set", "size", "append", "push_back",
+    "push_front", "pop_back", "is_empty", "keys", "values", "duplicate", "clear",
+    "erase", "find", "slice", "split", "strip_edges", "begins_with", "ends_with",
+    "replace", "join", "format",
+})
 _JS_IMPORT_RE = re.compile(r"""(?:import\s+(?:[^'"]+\s+from\s+)?|require\(\s*)["']([^"']+)["']""")
 _JS_CLASS_RE = re.compile(r"^\s*(?:export\s+(?:default\s+)?)?(?:abstract\s+)?class\s+([A-Za-z_$][A-Za-z0-9_$]*)(?:\s+extends\s+([A-Za-z_$][A-Za-z0-9_.$]*))?")
 _JS_FUNC_RE = re.compile(r"^\s*(?:export\s+(?:default\s+)?)?(?:async\s+)?function\s*\*?\s+([A-Za-z_$][A-Za-z0-9_$]*)")
@@ -148,6 +175,33 @@ def _extract_gd_line(
         out.edges.append(EdgeHint(file_qual, f"env:{env_name}", "READS_ENV", EdgeTier.STATIC_AST, 0.95, _PROVIDER, ln))
 
 
+def _next_gd_func(raw: str, cur_func: str) -> str:
+    stripped = raw.strip()
+    if not stripped or stripped.startswith(("#", "@")) or raw.startswith((" ", "\t")):
+        return cur_func
+    m = _GD_FUNC_RE.match(raw)
+    return m.group(1) if m else ""
+
+
+def _extract_gd_type_refs(src: str, ln: int, code: str, out: FileExtraction) -> None:
+    for tname in dict.fromkeys((*_GD_TYPE_REF_RE.findall(code), *_GD_STATIC_REF_RE.findall(code))):
+        if tname not in _GD_SKIP_TYPES:
+            out.edges.append(EdgeHint(src, f"sym:{tname}", "REFERENCES", EdgeTier.STATIC_AST, 0.90, _PROVIDER, ln))
+
+
+def _extract_gd_refs(file_qual: str, ln: int, raw: str, cur_func: str, out: FileExtraction) -> None:
+    code = raw.split("#", 1)[0]
+    if _GD_CLASS_RE.match(code) or _GD_EXT_RE.match(code):
+        return
+    src = cur_func or file_qual
+    _extract_gd_type_refs(src, ln, code, out)
+    if _GD_FUNC_RE.match(code):
+        return
+    for cname in dict.fromkeys(_GD_CALL_RE.findall(code)):
+        if cname not in _GD_SKIP_CALLS and cname != cur_func:
+            out.edges.append(EdgeHint(src, f"sym:{cname}", "CALLS", EdgeTier.HEURISTIC_REF, 0.60, _PROVIDER, ln))
+
+
 def _extract_gd(relpath: str, text: str) -> FileExtraction:
     out = FileExtraction(lang="gdscript")
     file_qual = f"file:{relpath}"
@@ -157,8 +211,11 @@ def _extract_gd(relpath: str, text: str) -> FileExtraction:
         fn_list, ts_has_err = _extract_gd_ts_funcs(text, parser)
         ts_funcs = {(n.name, n.start_line): n for n in fn_list}
         out.nodes.extend(fn_list)
+    cur_func = ""
     for ln, raw in enumerate(text.splitlines(), 1):
         _extract_gd_line(file_qual, ln, raw, ts_funcs, out)
+        cur_func = _next_gd_func(raw, cur_func)
+        _extract_gd_refs(file_qual, ln, raw, cur_func, out)
     # Bundled gdscript grammar lags newer engine syntax; warn whenever no declarations salvaged.
     out.parse_error = bool(ts_has_err and not out.nodes)
     return out
@@ -298,6 +355,8 @@ def _extract_sql(text: str) -> FileExtraction:
             kind = kind_alias[m.group(1).lower()]
             if kind == "table":
                 cur_table = name
+            else:
+                cur_table = ""
             out.nodes.append(NodeRec(kind, name, f"sql:{name}", compact_text(raw), ln, ln))
         if fk := re.search(r"\bREFERENCES\s+([A-Za-z_][A-Za-z0-9_.]*)", raw, re.IGNORECASE):
             src_tbl = cur_table or "unknown"
@@ -309,7 +368,7 @@ class BuiltinCoreProvider:
     """Default zero-daemon offline GraphProvider using stdlib + locked tree-sitter grammars."""
 
     provider_id = _PROVIDER
-    version = "2.3"
+    version = "2.4"
 
     def supports(self, relpath: str, head_bytes: bytes = b"") -> str | None:
         return classify_lang(relpath, head_bytes)

@@ -302,7 +302,7 @@ class AeGraphTests(unittest.TestCase):
         self.assertIn("start_app", self.run_cli("callers", "--repo", str(self.root), "compute_total").stdout)
         self.assertIn("h1", self.run_cli("neighbors", "--repo", str(self.root), "core.py").stdout)
         doc = self.run_cli("doctor", "--repo", str(self.root), "--gc")
-        self.assertIn("PROVIDER builtin-core=2.3", doc.stdout)
+        self.assertIn("PROVIDER builtin-core=2.4", doc.stdout)
         self.assertIn("GC_VACUUMED: 1", doc.stdout)
 
     def test_gdscript_extends_plus_broken_syntax_still_reports_parse_error(self):
@@ -329,6 +329,79 @@ class AeGraphTests(unittest.TestCase):
         with mock.patch.object(queries, "sync_graph", side_effect=AssertionError("should stay read-only")):
             lines = queries.read_turn0_repo_map(self.root, TOOLS)
         self.assertTrue(lines[0].startswith("REPO_MAP:"))
+
+    def test_tracked_git_symlink_skipped_not_parsed_as_virtual_blob(self):
+        real = self.write("real.gd", "extends Node\nfunc real_sym():\n    pass\n")
+        link = self.root / "link.gd"
+        os.symlink(real.name, link)
+        self.git("add", "real.gd", "link.gd")
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "symlink")
+        doc = json.loads(self.run_cli("doctor", "--repo", str(self.root), "--json").stdout)
+        self.assertEqual(doc["scope"]["parse_errors"], 0)
+        self.assertEqual(doc["scope"]["virtual_blobs"], 0)
+        found = self.run_cli("find", "--repo", str(self.root), "real_sym").stdout
+        self.assertIn("real.gd", found)
+        self.assertNotIn("link.gd", found)
+
+    def test_c_function_and_typedef_declarations_extracted_without_parse_error(self):
+        self.write(
+            "trace.c",
+            "#ifdef FOO\n__attribute__((destructor)) static void trace_summary(void) {}\n#endif\ntypedef void (*cb_fn)(int);\n",
+        )
+        doc = json.loads(self.run_cli("doctor", "--repo", str(self.root), "--json").stdout)
+        self.assertEqual(doc["scope"]["parse_errors"], 0)
+        self.assertIn("trace_summary", self.run_cli("find", "--repo", str(self.root), "trace_summary").stdout)
+        self.assertIn("cb_fn", self.run_cli("find", "--repo", str(self.root), "cb_fn").stdout)
+
+    def test_map_excludes_vendor_minified_and_demotes_heuristic_test_hubs(self):
+        self.write("vendor/three.min.js", "function minFn() { return 1; }\n")
+        self.write("tests/test_noise.py", "def task():\n    return 1\n")
+        for idx in range(5):
+            self.write(f"caller_{idx}.py", "def run():\n    return task()\n")
+        mp = self.run_cli("map", "--repo", str(self.root)).stdout
+        self.assertNotIn("three.min.js", mp)
+        lines = [ln.split("\t", 1)[0] for ln in mp.splitlines()[1:] if "\t" in ln]
+        self.assertLess(lines.index("core.py"), lines.index("tests/test_noise.py"))
+
+    def test_callers_deduplicates_repeated_callsites_and_impact_surfaces_all_tests(self):
+        self.write("app.py", (
+            "from core import compute_total\n\n"
+            "def start_app():\n"
+            "    a = compute_total(1)\n"
+            "    b = compute_total(2)\n"
+            "    c = compute_total(3)\n"
+            "    d = compute_total(4)\n"
+            "    return a + b + c + d\n"
+        ))
+        callers = self.run_cli("callers", "--repo", str(self.root), "compute_total").stdout
+        start_lines = [ln for ln in callers.splitlines() if "\tstart_app\t" in ln]
+        self.assertEqual(len(start_lines), 1, callers)
+        self.assertIn("x4@", start_lines[0])
+        for idx in range(35):
+            self.write(f"mod_{idx}.py", "import core\n")
+        self.write("tests/test_extra.py", "import core\n")
+        imp = self.run_cli("impact", "--repo", str(self.root), "core.py").stdout
+        self.assertIn("TESTS:", imp)
+        self.assertIn("tests/test_extra.py", imp)
+
+    def test_gdscript_class_name_references_and_calls_visible_to_callers_and_impact(self):
+        self.write("state.gd", (
+            "class_name EncounterState\n"
+            "extends RefCounted\n"
+            "static func build_world():\n"
+            "    return null\n"
+        ))
+        self.write("runner.gd", (
+            "extends Node\n"
+            "func _ready():\n"
+            "    var s: EncounterState = EncounterState.new()\n"
+            "    EncounterState.build_world()\n"
+            "    return s\n"
+        ))
+        callers = self.run_cli("callers", "--repo", str(self.root), "EncounterState").stdout
+        self.assertIn("runner.gd", callers)
+        imp = self.run_cli("impact", "--repo", str(self.root), "EncounterState").stdout
+        self.assertIn("runner.gd", imp)
 
 
 if __name__ == "__main__":

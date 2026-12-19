@@ -82,6 +82,43 @@ def _resolve_jsmod(src_path: str, spec: str, file_paths: set[str]) -> str | None
     return None
 
 
+def _resolve_ambiguous_sym(
+    src_path: str,
+    cands: list[str],
+    hint: EdgeHint,
+) -> tuple[str | None, int, float]:
+    non_test = [c for c in cands if not is_test_path(_edge_id_to_file(c))]
+    if len(non_test) == 1:
+        return non_test[0], max(hint.tier, EdgeTier.HEURISTIC_REF), min(hint.confidence, 0.50)
+    if 2 <= len(non_test) <= 3:
+        return non_test[0], max(hint.tier, EdgeTier.HEURISTIC_REF), min(hint.confidence, 0.45)
+    if not non_test and is_test_path(src_path) and len(cands) <= 3:
+        return cands[0], max(hint.tier, EdgeTier.HEURISTIC_REF), min(hint.confidence, 0.45)
+    return None, hint.tier, hint.confidence
+
+
+def _resolve_sym_dst(
+    src_path: str,
+    sym_name: str,
+    hint: EdgeHint,
+    name_to_nodes: dict[str, list[str]],
+    imported_files: dict[str, set[str]],
+) -> tuple[str | None, int, float]:
+    cands = name_to_nodes.get(sym_name, [])
+    if not cands:
+        return None, hint.tier, hint.confidence
+    if len(cands) == 1:
+        return cands[0], hint.tier, hint.confidence
+    same_file = [c for c in cands if c.startswith(f"node:{src_path}::")]
+    if len(same_file) == 1:
+        return same_file[0], hint.tier, hint.confidence
+    imp_files = imported_files.get(src_path, set())
+    imp_cands = [c for c in cands if _edge_id_to_file(c) in imp_files]
+    if len(imp_cands) == 1:
+        return imp_cands[0], hint.tier, max(hint.confidence, 0.70)
+    return _resolve_ambiguous_sym(src_path, cands, hint)
+
+
 def _resolve_dst(
     src_path: str,
     hint: EdgeHint,
@@ -89,6 +126,7 @@ def _resolve_dst(
     pymod_to_file: dict[str, str],
     name_to_nodes: dict[str, list[str]],
     godot_roots: list[str],
+    imported_files: dict[str, set[str]] | None = None,
 ) -> tuple[str | None, int, float]:
     dst = hint.dst_hint
     if dst.startswith("res:"):
@@ -102,16 +140,7 @@ def _resolve_dst(
     if dst.startswith(("env:", "route:", "sql:", "autoload:")):
         return dst, hint.tier, hint.confidence
     if dst.startswith("sym:"):
-        sym_name = dst[4:]
-        cands = name_to_nodes.get(sym_name, [])
-        if not cands:
-            return None, hint.tier, hint.confidence
-        if len(cands) == 1:
-            return cands[0], hint.tier, hint.confidence
-        same_root = [c for c in cands if c.startswith(f"node:{src_path}::")]
-        if len(same_root) == 1:
-            return same_root[0], hint.tier, hint.confidence
-        return cands[0], max(hint.tier, EdgeTier.HEURISTIC_REF), min(hint.confidence, 0.50)
+        return _resolve_sym_dst(src_path, dst[4:], hint, name_to_nodes, imported_files or {})
     return dst, hint.tier, hint.confidence
 
 
@@ -138,18 +167,43 @@ def _upsert_edge(conn, row: tuple[str, str, str, int, float, str, int, str]) -> 
     )
 
 
+def _emit_resolved_edge(
+    conn,
+    src_path: str,
+    hint: EdgeHint,
+    dst_id: str | None,
+    tier: int,
+    conf: float,
+) -> bool:
+    src_id = _resolve_src(src_path, hint.src_qual)
+    if not dst_id or dst_id == src_id:
+        return False
+    _upsert_edge(conn, (src_id, dst_id, hint.kind, int(tier), float(conf), hint.provider, hint.callsite_line, hint.detail))
+    return True
+
+
 def link_all_edges(conn, raw_hints: dict[str, list[EdgeHint]]) -> int:
-    """Resolve raw EdgeHints into canonical deduplicated edges with tier promotion."""
+    """Resolve raw EdgeHints into canonical deduplicated edges with two-pass import disambiguation."""
     file_paths, pymod_to_file, name_to_nodes, _, godot_roots = build_symbol_maps(conn)
     conn.execute("DELETE FROM edges")
+    imported_files: dict[str, set[str]] = defaultdict(set)
+    sym_pending: list[tuple[str, EdgeHint]] = []
     count = 0
     for src_path, hints in raw_hints.items():
         for hint in hints:
-            src_id = _resolve_src(src_path, hint.src_qual)
-            dst_id, tier, conf = _resolve_dst(src_path, hint, file_paths, pymod_to_file, name_to_nodes, godot_roots)
-            if not dst_id or dst_id == src_id:
+            if hint.dst_hint.startswith("sym:"):
+                sym_pending.append((src_path, hint))
                 continue
-            _upsert_edge(conn, (src_id, dst_id, hint.kind, int(tier), float(conf), hint.provider, hint.callsite_line, hint.detail))
+            dst_id, tier, conf = _resolve_dst(
+                src_path, hint, file_paths, pymod_to_file, name_to_nodes, godot_roots, imported_files,
+            )
+            if _emit_resolved_edge(conn, src_path, hint, dst_id, tier, conf):
+                if hint.kind in ("IMPORTS", "INHERITS", "ATTACHES_SCRIPT") and dst_id and (df := _edge_id_to_file(dst_id)):
+                    imported_files[src_path].add(df)
+                count += 1
+    for src_path, hint in sym_pending:
+        dst_id, tier, conf = _resolve_sym_dst(src_path, hint.dst_hint[4:], hint, name_to_nodes, imported_files)
+        if _emit_resolved_edge(conn, src_path, hint, dst_id, tier, conf):
             count += 1
     return count
 
@@ -158,11 +212,14 @@ def _build_file_adj(conn, file_set: set[str]) -> tuple[dict[str, dict[str, float
     adj: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     entrypoints: set[str] = set()
     for src_id, dst_id, kind, tier in conn.execute("SELECT src_id, dst_id, kind, tier FROM edges"):
-        if dst_id.startswith(("env:", "make:")):
+        if dst_id.startswith(("env:", "make:")) or tier >= EdgeTier.HEURISTIC_REF:
             continue
         sf, df = _edge_id_to_file(src_id), _edge_id_to_file(dst_id)
+        if is_vendor_or_minified(sf) or is_vendor_or_minified(df):
+            continue
         if sf in file_set and df in file_set and sf != df:
-            adj[sf][df] += TIER_WEIGHT.get(tier, 0.15)
+            w = TIER_WEIGHT.get(tier, 0.15) * (0.1 if is_test_path(df) else 1.0)
+            adj[sf][df] += w
         if kind in ("DECLARES_ENTRY", "REGISTERS_AUTOLOAD") and df in file_set:
             entrypoints.add(df)
         elif kind == "EXPOSES_ROUTE" and sf in file_set:
@@ -215,6 +272,11 @@ def compute_pagerank(
     ranks = {f: 1.0 / len(files) for f in files}
     for _ in range(iters):
         ranks = _pagerank_step(files, ranks, adj, seeds, damping, prior_boost)
+    if not focus_files:
+        ranks = {
+            f: (0.0 if is_vendor_or_minified(f) else (s * 0.25 if is_test_path(f) else s))
+            for f, s in ranks.items()
+        }
     return ranks
 
 
@@ -228,29 +290,70 @@ def _edge_id_to_file(node_id: str) -> str:
 
 _VENDOR_SEGMENTS = ("/vendor/", "/third_party/", "/dist/", "/build/")
 _MINIFIED_SUFFIXES = (".min.js", ".min.mjs", ".min.cjs", ".bundle.js")
+_TEST_SEGMENTS = ("/tests/", "/test/", "/__tests__/")
+_TEST_SUFFIXES = (
+    "_test.py", "_test.gd", "_test.go", "_test.rs",
+    ".test.js", ".test.ts", ".test.mjs", ".test.cjs",
+    ".spec.js", ".spec.ts",
+)
 
 
-def _is_vendor_or_minified(path: str) -> bool:
+def is_vendor_or_minified(path: str) -> bool:
     padded = f"/{path}"
     return any(seg in padded for seg in _VENDOR_SEGMENTS) or path.endswith(_MINIFIED_SUFFIXES)
 
 
+_is_vendor_or_minified = is_vendor_or_minified
+
+
+def is_test_path(path: str) -> bool:
+    padded = f"/{path}"
+    if any(seg in padded for seg in _TEST_SEGMENTS):
+        return True
+    base = posixpath.basename(path)
+    return base.startswith("test_") or base.endswith(_TEST_SUFFIXES)
+
+
+def _attach_tscn_labels(
+    conn,
+    top_symbols: dict[str, list[str]],
+    seen_names: dict[str, set[str]],
+) -> None:
+    for src_id, dst_id in conn.execute("SELECT src_id, dst_id FROM edges WHERE kind = 'ATTACHES_SCRIPT'"):
+        sf, df = _edge_id_to_file(src_id), _edge_id_to_file(dst_id)
+        if sf.endswith(".tscn") and df and len(top_symbols[sf]) < 3:
+            label = posixpath.basename(df)
+            if label not in seen_names[sf]:
+                seen_names[sf].add(label)
+                top_symbols[sf].append(label)
+
+
+def load_top_symbols(conn, include_lines: bool = False) -> dict[str, list[str]]:
+    """Return top <=3 representative symbols (or attached scripts for .tscn) per path."""
+    top_symbols: dict[str, list[str]] = defaultdict(list)
+    seen_names: dict[str, set[str]] = defaultdict(set)
+    for path, _kind, name, s_ln in conn.execute(
+        "SELECT path, kind, name, start_line FROM nodes "
+        "ORDER BY path, CASE kind WHEN 'class' THEN 0 WHEN 'table' THEN 1 WHEN 'view' THEN 2 "
+        "WHEN 'func' THEN 3 WHEN 'method' THEN 4 WHEN 'signal' THEN 5 WHEN 'export' THEN 6 "
+        "WHEN 'const' THEN 7 ELSE 8 END, start_line"
+    ):
+        if len(top_symbols[path]) < 3 and name not in seen_names[path]:
+            seen_names[path].add(name)
+            top_symbols[path].append(f"{name}:{s_ln}" if include_lines else name)
+    _attach_tscn_labels(conn, top_symbols, seen_names)
+    return top_symbols
+
+
 def build_turn0_summary(conn, ranks: dict[str, float], dirty_paths: set[str], max_chars: int = 620) -> tuple[str, str]:
     """Build deterministic <=180-token REPO_MAP spine + optional ACTIVE_EDITS line."""
-    top_symbols: dict[str, list[str]] = defaultdict(list)
-    for path, _kind, name in conn.execute(
-        "SELECT path, kind, name FROM nodes "
-        "WHERE kind IN ('class', 'func', 'table', 'view') "
-        "ORDER BY path, CASE kind WHEN 'class' THEN 0 WHEN 'table' THEN 1 WHEN 'view' THEN 2 ELSE 3 END, start_line"
-    ):
-        if len(top_symbols[path]) < 3 and name not in top_symbols[path]:
-            top_symbols[path].append(name)
+    top_symbols = load_top_symbols(conn, include_lines=False)
 
     ordered = sorted(ranks.items(), key=lambda item: (-item[1], item[0]))
     hubs: list[str] = []
     used = 0
     for path, _score in ordered:
-        if _is_vendor_or_minified(path):
+        if is_vendor_or_minified(path):
             continue
         syms = ",".join(top_symbols.get(path, [])[:2])
         tok = f"{path}({syms})" if syms else path
