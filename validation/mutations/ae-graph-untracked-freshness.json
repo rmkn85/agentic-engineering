@@ -1,0 +1,10 @@
+{
+  "id": "ae-graph-untracked-freshness",
+  "rule": "ae-graph enumerates untracked non-ignored files so newly written code is never missed",
+  "file": "tools/ae_graph/git_state.py",
+  "find": "untr_proc = _git_cmd(scope.repo_root, \"ls-files\", \"-o\", \"--exclude-standard\", \"-z\")",
+  "replace": "untr_proc = _git_cmd(scope.repo_root, \"ls-files\", \"-u\", \"-z\")",
+  "tests": [
+    "tools.tests.test_ae_graph.AeGraphTests.test_untracked_file_immediately_indexed_and_git_exclude_honored"
+  ]
+}

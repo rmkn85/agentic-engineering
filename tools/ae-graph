@@ -1,0 +1,16 @@
+#!/bin/sh
+set -eu
+DIR="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
+AE_ROOT="$(CDPATH= cd -- "$DIR/.." && pwd)"
+PY=""
+for cand in "$AE_ROOT/../.agent-cache/toolchain"/*/venv/bin/python "$AE_ROOT/.agent-cache/toolchain"/*/venv/bin/python; do
+  if [ -x "$cand" ] && [ -f "$(dirname -- "$cand")/../../ready.json" ]; then
+    if [ -z "$PY" ] || [ "$cand" -nt "$PY" ]; then
+      PY="$cand"
+    fi
+  fi
+done
+if [ -n "$PY" ]; then
+  exec "$PY" "$DIR/ae_graph.py" "$@"
+fi
+exec python3 "$DIR/ae_graph.py" "$@"

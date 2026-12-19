@@ -1,0 +1,10 @@
+{
+  "id": "ae-graph-turn0-head-check",
+  "rule": "Turn-0 REPO_MAP never serves stale branch state after HEAD drift",
+  "file": "tools/ae_graph/queries.py",
+  "find": "drifted = cached_root != str(root) or cached_head != cur_head",
+  "replace": "drifted = False",
+  "tests": [
+    "tools.tests.test_ae_graph.AeGraphTests.test_turn0_repo_map_large_repo_reports_stale_instead_of_old_branch"
+  ]
+}

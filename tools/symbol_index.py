@@ -46,7 +46,7 @@ POLYGLOT_EXTS = {
     ".rs": "rust",
     ".go": "go",
     ".java": "java",
-    ".cs": "c_sharp",
+    ".cs": "csharp",
     ".c": "c",
     ".h": "c",
     ".cpp": "cpp",
@@ -79,7 +79,7 @@ def _classify_lang(rel: str, path: Path) -> str | None:
         return "py"
     if suffix == ".gd":
         return "gd"
-    if suffix in (".mjs", ".js", ".ts", ".tsx", ".jsx"):
+    if suffix in (".mjs", ".js", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx"):
         return "js"
     if suffix == ".sh":
         return "sh"

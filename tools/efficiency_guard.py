@@ -33,10 +33,10 @@ BOUNDED_PYTHON_TOOLS = frozenset({
     "efficiency_guard.py", "guard_command.py", "instruction-footprint.py",
     "docs_result_cache.py", "blind_review.py", "external_practices.py",
     "knowledge.py", "build.py", "check-fresh.py", "lifecycle_inventory.py",
-    "ae_jq.py",
+    "ae_jq.py", "ae_graph.py",
 })
 BOUNDED_DIRECT_BINS = frozenset({
-    "quiet-run", "ast-grep", "sg", "jq", "ae-jq", "duckdb",
+    "quiet-run", "ast-grep", "sg", "jq", "ae-jq", "ae-graph", "duckdb",
     "mkdir", "rm", "cp", "mv", "touch", "chmod", "ln", "cd", "echo", "printf", "true", "false",
 })
 BOUNDED_MAKE_TARGETS = frozenset({
@@ -420,9 +420,10 @@ def _is_bounded_stage(raw_words: list[str], repo_cfg: dict, ae_root: Path) -> tu
     if not words:
         return True, None
     name, args = PurePosixPath(words[0]).name, words[1:]
+    base_name = name[:-4] if name.lower().endswith((".cmd", ".exe")) else name
     if name == "quiet-run":
         return _check_quiet_run_stage(args)
-    if name in BOUNDED_DIRECT_BINS or name in ("test", "["):
+    if base_name in BOUNDED_DIRECT_BINS or name in ("test", "["):
         return True, None
     if (words[0] == "./dev" or words[0].endswith("/dev")) and args and args[0] in ("resume", "check-quiet"):
         return True, None

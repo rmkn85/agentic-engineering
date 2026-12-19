@@ -11,7 +11,7 @@ This does not mean “never let the model inspect code.” It means do not spend
 Use the cheapest adequate representation first:
 
 1. **Turn-0 Runtime Card & Git metadata** — `repo_card.py` (entrypoints, lint caps, toolchain status), tracked files, blob IDs.
-2. **AST / Symbol / DDL index** — `ast-grep` (`sg`), `symbol_index.py` (functions, classes, env vars, Makefile targets, SQL DDL), universal-ctags, LSP.
+2. **Code-graph / AST / Symbol / DDL index** — `{ae}/ae-graph` (`map`, `find`, `outline`, `callers`, `callees`, `impact`, `neighbors`, `routes`, `schema`, `doctor`; `tools/symbol_index.py` remains backwards-compatible) and `ast-grep` (`sg`). Every `ae-graph` query prints `SCOPE repo=... branch=... head=... root=...`, reconciles dirty/untracked files synchronously by content hash, reads unmaterialized sparse-worktree blobs via `git cat-file --batch`, falls back to CST salvage on `SyntaxError`, tags synced files `[SYNCED_FROM ...]`, and defaults `impact` to `tier <= glue`. See [`references/code-graph-interface-2026-12.md`](../../references/code-graph-interface-2026-12.md).
 3. **Structured data reduction** — `ae-jq` (auto-TSV, smart float rounding, bounded spill logs; drop-in `jq`), `duckdb` (CSV/TSV/Parquet/SQLite aggregations), `compact_probe.py`.
 4. **Non-code text search** — `rg` only on logs, docs, or single non-code files (never raw `find` or code `rg`).
 5. **Bounded line ranges** — `observation-recall.py` for logs; narrow line slices for source.

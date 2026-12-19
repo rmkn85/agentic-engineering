@@ -1,0 +1,10 @@
+{
+  "id": "ae-graph-sparse-blob-fallback",
+  "rule": "ae-graph reads unmaterialized sparse-worktree tracked files via git cat-file --batch instead of dropping symbols",
+  "file": "tools/ae_graph/store.py",
+  "find": "if rec[\"dirty\"] == 0 and rec[\"blob_sha\"]:\n        return blob_reader.read_blob(rec[\"blob_sha\"]), 1",
+  "replace": "if False:\n        return None, 0",
+  "tests": [
+    "tools.tests.test_ae_graph.AeGraphTests.test_sparse_worktree_unmaterialized_tracked_file_read_via_cat_file_batch"
+  ]
+}

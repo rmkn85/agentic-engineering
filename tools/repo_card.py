@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sqlite3
 import subprocess
 import sys
 import tomllib
@@ -175,6 +176,16 @@ def _lint_caps(root: Path) -> list[str]:
     return items
 
 
+def _repo_map_lines(root: Path, ae_tools: Path) -> list[str]:
+    try:
+        if str(ae_tools) not in sys.path:
+            sys.path.insert(0, str(ae_tools))
+        from ae_graph.queries import read_turn0_repo_map
+        return read_turn0_repo_map(root, ae_tools)
+    except (ImportError, OSError, sqlite3.Error, ValueError):
+        return []
+
+
 def build_card(root: Path, ae_root: Path = AE_ROOT) -> dict:
     """Build structured runtime card dictionary for repository at `root`."""
     resolved = root.resolve()
@@ -194,6 +205,7 @@ def build_card(root: Path, ae_root: Path = AE_ROOT) -> dict:
         "toolchain": tc_info,
         "lint_caps": _lint_caps(resolved),
         "ae_tools": str(ae_resolved / "tools"),
+        "repo_map": _repo_map_lines(resolved, ae_resolved / "tools"),
     }
 
 
@@ -222,16 +234,17 @@ def format_card(card: dict) -> str:
     ae = card["ae_tools"]
 
     lines = [
-        f"RUNTIME_CARD {card['repo']} branch={card['branch']} head={card['head']}",
+        f"RUNTIME_CARD {card['repo']} branch={card['branch']} head={card['head']} root={card['root']}",
         "ENTRYPOINTS: " + (" ".join(ep_parts) if ep_parts else "none"),
         f"TOOLCHAIN: {tc_line}",
         f"LINT_CAPS: {caps_line}",
-        f"NAV: ast-grep(sg) | python3 {ae}/symbol_index.py find|outline --repo .",
+        f"NAV: ast-grep(sg) | {ae}/ae-graph map|find|outline|callers|callees|impact|neighbors|routes|schema|doctor --repo .",
         f"DATA: ae-jq (auto-TSV/rounded jq) | duckdb | python3 {ae}/compact_probe.py dir|media",
         f"EXEC: {ae}/quiet-run -- <cmd> | {ae}/observation-recall.py",
-        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/symbol_index for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling loops; report hook blocks/errors immediately.",
+        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/ae-graph for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling loops; report hook blocks/errors immediately.",
     ]
-    return "\n".join(lines)
+    lines.extend(card.get("repo_map", [])[:5])
+    return "\n".join(lines[:16])
 
 
 def main(argv: list[str] | None = None) -> int:

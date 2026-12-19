@@ -1,0 +1,344 @@
+"""Query layer for ae-graph: mandatory SCOPE header, Turn-0 map verification, and 10 CLI verbs."""
+from __future__ import annotations
+
+import argparse
+import json
+import sqlite3
+from collections import deque
+from pathlib import Path
+
+from .git_state import _git_cmd, _is_multi_repo_parent, read_head_fast, synced_label
+from .linker import compute_pagerank
+from .schema import NAME_TO_TIER, TIER_NAMES, EdgeTier, ScopeInfo, split_ident_tokens
+from .store import DEFAULT_DB_REL, sync_graph
+
+
+def format_scope_line(scope: ScopeInfo, counts: dict[str, int]) -> str:
+    return (
+        f"SCOPE repo={scope.repo_name} branch={scope.branch} head={scope.short_head} "
+        f"root={scope.repo_root} indexed={counts['indexed_files']}/{counts['tracked_total']} "
+        f"dirty={counts['dirty']} untracked={counts['untracked']} "
+        f"parse_errors={counts['parse_errors']}"
+    )
+
+
+def _owner_suffix(rel: str, scope: ScopeInfo) -> str:
+    src = synced_label(rel, scope.synced_sources)
+    return f" [SYNCED_FROM {src}]" if src else ""
+
+
+def _warn_footer(counts: dict[str, int]) -> list[str]:
+    notes: list[str] = []
+    if counts.get("parse_errors", 0) > 0:
+        notes.append(f"WARN: parse_errors={counts['parse_errors']} (CST/regex salvage active; run doctor)")
+    if counts.get("virtual_blobs", 0) > 0:
+        notes.append(f"INFO: virtual_blobs={counts['virtual_blobs']} read from git cat-file --batch")
+    return notes
+
+
+def _emit(scope: ScopeInfo, counts: dict[str, int], rows: list[str], payload: dict, as_json: bool) -> int:
+    if as_json:
+        print(json.dumps({"scope": {
+            "repo": scope.repo_name, "branch": scope.branch, "head": scope.head_sha,
+            "root": str(scope.repo_root), "is_worktree": scope.is_worktree,
+            **counts,
+        }, **payload}, separators=(",", ":")))
+        return 0
+    print(format_scope_line(scope, counts))
+    for line in rows:
+        print(line)
+    for note in _warn_footer(counts):
+        print(note)
+    return 0
+
+
+def _resolve_min_tier(raw: str | None, default: EdgeTier = EdgeTier.HEURISTIC_REF) -> int:
+    if not raw:
+        return int(default)
+    return int(NAME_TO_TIER[raw.lower()])
+
+
+def _node_display(node_id: str, node_meta: dict[str, tuple[str, int, str, str]]) -> str:
+    if node_id in node_meta:
+        path, ln, kind, qual = node_meta[node_id]
+        return f"{path}:{ln}\t{kind}\t{qual}"
+    if node_id.startswith("file:"):
+        rel = node_id[5:]
+        return f"{rel}:1\tfile\t{rel}"
+    return f"-\thub\t{node_id}"
+
+
+def _load_node_meta(conn: sqlite3.Connection) -> dict[str, tuple[str, int, str, str]]:
+    return {
+        nid: (path, ln, kind, qual)
+        for nid, path, ln, kind, qual in conn.execute("SELECT id, path, start_line, kind, qualname FROM nodes")
+    }
+
+
+def _match_seeds(conn: sqlite3.Connection, target: str) -> list[str]:
+    if target.startswith(("file:", "node:", "route:", "sql:", "env:", "autoload:")):
+        return [target]
+    norm = Path(target).as_posix()
+    f_row = conn.execute("SELECT path FROM files WHERE path = ?", (norm,)).fetchone()
+    if f_row is not None:
+        ids = [f"file:{norm}"]
+        ids.extend(r[0] for r in conn.execute("SELECT id FROM nodes WHERE path = ?", (norm,)))
+        return ids
+    exact = [r[0] for r in conn.execute("SELECT id FROM nodes WHERE qualname = ? OR name = ?", (target, target))]
+    if exact:
+        return exact
+    low = f"%{target.lower()}%"
+    return [r[0] for r in conn.execute("SELECT id FROM nodes WHERE lower(qualname) LIKE ? OR lower(path) LIKE ? LIMIT 20", (low, low))]
+
+
+def _diff_paths(scope: ScopeInfo, ref: str | None) -> set[str]:
+    if not scope.is_git:
+        return set()
+    args = ["diff", "--name-only", ref, "--"] if ref else ["diff-files", "--name-only", "-z"]
+    proc = _git_cmd(scope.repo_root, *args)
+    if proc.returncode != 0:
+        return set()
+    if ref:
+        paths = {p.strip() for p in proc.stdout.decode("utf-8", errors="replace").splitlines() if p.strip()}
+    else:
+        paths = {p.decode("utf-8", errors="replace") for p in proc.stdout.split(b"\0") if p}
+    untr = _git_cmd(scope.repo_root, "ls-files", "-o", "--exclude-standard", "-z")
+    if untr.returncode == 0:
+        paths.update(
+            p for p in (b.decode("utf-8", errors="replace") for b in untr.stdout.split(b"\0") if b)
+            if not p.startswith((".agent-cache/", ".worktrees/"))
+        )
+    return paths
+
+
+def cmd_map(args: argparse.Namespace) -> int:
+    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    focus_files: set[str] | None = None
+    if args.focus == "diff":
+        focus_files = _diff_paths(scope, None)
+    elif args.focus:
+        focus_files = set()
+        for sid in _match_seeds(conn, args.focus):
+            if sid.startswith("file:"):
+                focus_files.add(sid[5:])
+            elif sid.startswith("node:") and "::" in sid:
+                focus_files.add(sid[5:].split("::", 1)[0])
+    ranks = compute_pagerank(conn, focus_files=focus_files) if focus_files else dict(conn.execute("SELECT path, score FROM pagerank"))
+    top_syms: dict[str, list[str]] = {}
+    for path, name, s_ln in conn.execute("SELECT path, name, start_line FROM nodes WHERE kind IN ('class', 'func', 'table', 'view') ORDER BY path, start_line"):
+        lst = top_syms.setdefault(path, [])
+        if len(lst) < 3 and name not in lst:
+            lst.append(f"{name}:{s_ln}")
+    ordered = sorted(ranks.items(), key=lambda kv: (-kv[1], kv[0]))
+    char_budget = max(120, args.budget * 4)
+    used = 0
+    rows: list[str] = []
+    items: list[dict] = []
+    for path, score in ordered[: args.limit]:
+        syms = ",".join(top_syms.get(path, []))
+        line = f"{path}\t{score:.4f}\t{syms}{_owner_suffix(path, scope)}"
+        if rows and used + len(line) + 1 > char_budget:
+            rows.append(f"+{len(ordered) - len(rows)} more")
+            break
+        rows.append(line)
+        items.append({"path": path, "score": round(score, 5), "symbols": top_syms.get(path, []), "synced_from": synced_label(path, scope.synced_sources)})
+        used += len(line) + 1
+    conn.close()
+    return _emit(scope, counts, rows, {"items": items}, args.json)
+
+
+def _fts_query(query: str) -> str:
+    toks = split_ident_tokens(query).split()
+    return " AND ".join(f'"{t}"*' for t in toks) if toks else ""
+
+
+def _match_node_rank(nid: str, name: str, qual: str, path: str, toks: str, q_low: str, q_toks: set[str], fts_ids: set[str]) -> int | None:
+    n_low = name.lower()
+    if n_low == q_low:
+        return 0
+    if n_low.startswith(q_low):
+        return 1
+    if q_low in qual.lower() or q_low in path.lower():
+        return 2
+    if nid in fts_ids or (q_toks and q_toks.issubset(set(toks.split()))):
+        return 3
+    return None
+
+
+def _collect_extra_find(conn: sqlite3.Connection, q_low: str, kind_filter: str | None) -> list[tuple[int, str, int, str, str, str]]:
+    extras: list[tuple[int, str, int, str, str, str]] = []
+    if not kind_filter or kind_filter == "env":
+        for path, ln, env_name, expr in conn.execute("SELECT path, line, env_name, expr FROM env_reads"):
+            if q_low in env_name.lower() or q_low in path.lower():
+                extras.append((1 if env_name.lower() == q_low else 2, path, ln, "env", env_name, expr))
+    if not kind_filter or kind_filter == "target":
+        for path, ln, target, sig in conn.execute("SELECT path, line, target, sig FROM targets"):
+            if q_low in target.lower() or q_low in path.lower():
+                extras.append((1 if target.lower() == q_low else 2, path, ln, "target", target, sig))
+    return extras
+
+
+def cmd_find(args: argparse.Namespace) -> int:
+    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    q_raw = args.query.strip()
+    q_low = q_raw.lower()
+    q_toks = set(split_ident_tokens(q_raw).split())
+    fts_ids: set[str] = set()
+    if fts := _fts_query(q_raw):
+        try:
+            fts_ids = {r[0] for r in conn.execute("SELECT id FROM nodes_fts WHERE nodes_fts MATCH ?", (fts,))}
+        except sqlite3.OperationalError:
+            fts_ids = set()
+
+    lang_by_path = dict(conn.execute("SELECT path, lang FROM files"))
+    scored: list[tuple[int, str, int, str, str, str]] = []
+    for nid, path, s_ln, kind, name, qual, sig, toks in conn.execute(
+        "SELECT id, path, start_line, kind, name, qualname, sig, tokens FROM nodes"
+    ):
+        if (args.kind and kind != args.kind) or (args.lang and lang_by_path.get(path) != args.lang):
+            continue
+        rank = _match_node_rank(nid, name, qual, path, toks, q_low, q_toks, fts_ids)
+        if rank is not None:
+            scored.append((rank, path, s_ln, kind, qual, sig))
+
+    scored.extend(_collect_extra_find(conn, q_low, args.kind))
+    conn.close()
+    scored.sort(key=lambda r: (r[0], r[1], r[2], r[4]))
+    limit = max(1, args.limit)
+    rows = [f"{p}:{ln}\t{k}\t{q}\t{s}{_owner_suffix(p, scope)}" for _, p, ln, k, q, s in scored[:limit]]
+    if len(scored) > limit:
+        rows.append(f"+{len(scored) - limit} more")
+    items = [{"path": p, "line": ln, "kind": k, "name": q, "sig": s, "synced_from": synced_label(p, scope.synced_sources)} for _, p, ln, k, q, s in scored[:limit]]
+    return _emit(scope, counts, rows, {"items": items, "total": len(scored)}, args.json)
+
+
+def _traverse_edges(
+    conn: sqlite3.Connection,
+    seeds: list[str],
+    direction: str,
+    max_hops: int,
+    max_tier: int,
+) -> list[tuple[int, str, str, str, int, int]]:
+    visited: set[str] = set(seeds)
+    queue: deque[tuple[str, int]] = deque((s, 0) for s in seeds)
+    hits: list[tuple[int, str, str, str, int, int]] = []
+    while queue:
+        cur, hop = queue.popleft()
+        if hop >= max_hops:
+            continue
+        if direction == "in":
+            sql = "SELECT src_id, dst_id, kind, tier, callsite_line FROM edges WHERE dst_id = ? AND tier <= ?"
+        elif direction == "out":
+            sql = "SELECT src_id, dst_id, kind, tier, callsite_line FROM edges WHERE src_id = ? AND tier <= ?"
+        else:
+            sql = "SELECT src_id, dst_id, kind, tier, callsite_line FROM edges WHERE (src_id = ? OR dst_id = ?) AND tier <= ?"
+        params = (cur, cur, max_tier) if direction == "both" else (cur, max_tier)
+        for src_id, dst_id, kind, tier, call_ln in conn.execute(sql, params):
+            nxt = src_id if direction == "in" else (dst_id if direction == "out" else (dst_id if src_id == cur else src_id))
+            hits.append((hop + 1, nxt, kind, src_id, tier, call_ln))
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append((nxt, hop + 1))
+    return hits
+
+
+def _cmd_graph_walk(args: argparse.Namespace, direction: str) -> int:
+    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    max_tier = _resolve_min_tier(args.min_tier, EdgeTier.HEURISTIC_REF)
+    seeds = _match_seeds(conn, args.symbol)
+    node_meta = _load_node_meta(conn)
+    hits = _traverse_edges(conn, seeds, direction, max(1, min(args.depth, 3)), max_tier)
+    conn.close()
+    rows = [f"h{h}\t{TIER_NAMES.get(t, 'ast')}\t{k}\t{_node_display(nxt, node_meta)}" for h, nxt, k, _, t, _ in hits[:40]]
+    if len(hits) > 40:
+        rows.append(f"+{len(hits) - 40} more")
+    items = [{"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt, "line": ln} for h, nxt, k, _, t, ln in hits[:40]]
+    return _emit(scope, counts, rows, {"seeds": seeds, "items": items}, args.json)
+
+
+def cmd_impact(args: argparse.Namespace) -> int:
+    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    max_tier = int(EdgeTier.HEURISTIC_REF) if args.include_heuristic else _resolve_min_tier(args.min_tier, EdgeTier.FRAMEWORK_GLUE)
+    if args.diff is not None:
+        seed_files = _diff_paths(scope, args.diff or None)
+        seeds = [f"file:{p}" for p in sorted(seed_files)]
+        for p in sorted(seed_files):
+            seeds.extend(r[0] for r in conn.execute("SELECT id FROM nodes WHERE path = ?", (p,)))
+    else:
+        seeds = _match_seeds(conn, args.target or "")
+    node_meta = _load_node_meta(conn)
+    hits = _traverse_edges(conn, seeds, "in", max(1, min(args.max_hops, 4)), max_tier)
+    conn.close()
+    tests: set[str] = set()
+    rows: list[str] = []
+    for h, nxt, kind, _, tier, _ in hits[:50]:
+        disp = _node_display(nxt, node_meta)
+        if kind == "TESTS" or "/test_" in disp or disp.startswith("test_"):
+            tests.add(disp.split("\t", 1)[0])
+        rows.append(f"h{h}\t{TIER_NAMES.get(tier, 'ast')}\t{kind}\t{disp}")
+    if len(hits) > 50:
+        rows.append(f"+{len(hits) - 50} more")
+    if tests:
+        rows.append("TESTS: " + ", ".join(sorted(tests)[:10]))
+    items = [{"hop": h, "tier": TIER_NAMES.get(t, "ast"), "kind": k, "node": nxt} for h, nxt, k, _, t, _ in hits[:50]]
+    return _emit(scope, counts, rows, {"seeds": seeds, "items": items, "tests": sorted(tests)}, args.json)
+
+
+def _live_dirty_changed(root: Path, meta: dict[str, str]) -> bool:
+    diff_proc = _git_cmd(root, "diff-files", "--name-only", "-z")
+    untr_proc = _git_cmd(root, "ls-files", "-o", "--exclude-standard", "-z")
+    dirty_n = len([p for p in diff_proc.stdout.split(b"\0") if p]) if diff_proc.returncode == 0 else 0
+    untr_n = len([
+        p for p in (b.decode("utf-8", errors="replace") for b in untr_proc.stdout.split(b"\0") if b)
+        if not p.startswith((".agent-cache/", ".worktrees/"))
+    ]) if untr_proc.returncode == 0 else 0
+    return (
+        str(dirty_n) != meta.get("dirty_count", "0")
+        or str(untr_n) != meta.get("untracked_count", "0")
+        or dirty_n > 0
+        or untr_n > 0
+    )
+
+
+def _format_turn0_meta(meta: dict[str, str]) -> list[str]:
+    out = [meta.get("turn0_repo_map", "REPO_MAP: empty")]
+    if active := meta.get("turn0_active_line", ""):
+        out.append(active)
+    if int(meta.get("parse_error_count", "0") or 0) > 0:
+        out.append(f"REPO_MAP_WARN: parse_errors={meta['parse_error_count']} (run doctor)")
+    return out[:5]
+
+
+def read_turn0_repo_map(repo_root: Path, ae_tools: Path) -> list[str]:
+    """Return <=5 deterministic lines verifying HEAD and live edits against Turn-0 REPO_MAP."""
+    root = repo_root.resolve()
+    branch, cur_head = read_head_fast(root)
+    if branch == "nogit":
+        if _is_multi_repo_parent(root):
+            return ["REPO_MAP: multi-repo workspace -> pass --repo <repo>"]
+        return [f"REPO_MAP: cold -> run {ae_tools}/ae-graph map --repo ."]
+    db_file = root / DEFAULT_DB_REL
+    if not db_file.is_file():
+        return [f"REPO_MAP: cold -> run {ae_tools}/ae-graph map --repo ."]
+    try:
+        conn = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True, timeout=0.02)
+        meta = dict(conn.execute("SELECT key, value FROM meta"))
+        conn.close()
+    except sqlite3.Error:
+        return [f"REPO_MAP: cold -> run {ae_tools}/ae-graph map --repo ."]
+    cached_root = meta.get("worktree_root", "")
+    cached_head = meta.get("head_sha", "")
+    tracked_total = int(meta.get("tracked_total", "0") or 0)
+    drifted = cached_root != str(root) or cached_head != cur_head
+    needs_live = drifted or (tracked_total <= 2500 and _live_dirty_changed(root, meta))
+    if needs_live:
+        if tracked_total <= 2500:
+            try:
+                conn, _, _ = sync_graph(root)
+                meta = dict(conn.execute("SELECT key, value FROM meta"))
+                conn.close()
+            except (OSError, sqlite3.Error):
+                return [f"REPO_MAP: stale (HEAD {cached_head[:7]} -> {cur_head[:7]}) -> run {ae_tools}/ae-graph map --repo ."]
+        elif drifted:
+            return [f"REPO_MAP: stale (HEAD {cached_head[:7]} -> {cur_head[:7]}) -> run {ae_tools}/ae-graph map --repo ."]
+    return _format_turn0_meta(meta)
