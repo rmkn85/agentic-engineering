@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import sqlite3
+import time
 from pathlib import Path
 
 from .extractors import BuiltinCoreProvider, classify_lang, get_ts_parser
@@ -16,6 +17,7 @@ from .queries import (
     cmd_find,
     cmd_impact,
     cmd_map,
+    set_query_context,
 )
 from .schema import NAME_TO_TIER, TIER_NAMES
 from .store import DEFAULT_DB_REL, sync_graph
@@ -202,4 +204,5 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     _ = classify_lang
     args = build_parser().parse_args(argv)
+    set_query_context(args.command, time.monotonic_ns())
     return args.func(args)

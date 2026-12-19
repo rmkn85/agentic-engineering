@@ -160,6 +160,19 @@ def _dispatch_linter(root: Path, target: Path, rel: str, ae_root: Path) -> tuple
     return handler() if handler else (0, "")
 
 
+def _log_edit_telemetry(root: Path, ae_root: Path, ext: str, code: int, issues: int) -> None:
+    try:
+        tools_dir = str(ae_root / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import telemetry_log
+
+        event = "clean" if code == 0 else ("lint_issues" if code == 1 else "error")
+        telemetry_log.record_event(root, "post_edit_check", event, {"ext": ext, "issues": issues}, ae_root=ae_root)
+    except (ImportError, OSError, ValueError):
+        pass
+
+
 def check_file(root: Path, file_path: Path, ae_root: Path = AE_ROOT, max_lines: int = DEFAULT_MAX_LINES) -> tuple[int, str]:
     """Run single-file static check; returns `(exit_code, compact_message)`."""
     resolved_root = root.resolve()
@@ -167,21 +180,26 @@ def check_file(root: Path, file_path: Path, ae_root: Path = AE_ROOT, max_lines: 
     if not target.is_relative_to(resolved_root) or not target.is_file():
         return 0, ""
     rel = target.relative_to(resolved_root).as_posix()
+    ext = target.suffix.lower()
     try:
         code, out = _dispatch_linter(resolved_root, target, rel, ae_root)
     except (OSError, subprocess.TimeoutExpired, UnicodeDecodeError) as exc:
         msg = f"HOOK_ERROR post_edit_check ({rel}): {exc}"
         log_incident(resolved_root, "hook_error", str(exc), rel)
+        _log_edit_telemetry(resolved_root, ae_root, ext, 2, 1)
         return 2, msg
     if code == 2:
         msg = f"HOOK_ERROR post_edit_check ({rel}): {out}"
         log_incident(resolved_root, "hook_error", out, rel)
+        _log_edit_telemetry(resolved_root, ae_root, ext, 2, 1)
         return 2, msg
     if code == 0 or not out.strip():
+        _log_edit_telemetry(resolved_root, ae_root, ext, 0, 0)
         return 0, ""
     lines = [ln for ln in out.splitlines() if ln.strip()]
     shown = lines[:max_lines]
     extra = f"\n+{len(lines) - max_lines} more" if len(lines) > max_lines else ""
+    _log_edit_telemetry(resolved_root, ae_root, ext, 1, len(lines))
     return 1, f"POST_EDIT_LINT {rel} issues={len(lines)}:\n" + "\n".join(shown) + extra
 
 

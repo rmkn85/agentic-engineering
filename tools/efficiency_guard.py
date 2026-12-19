@@ -34,7 +34,7 @@ BOUNDED_PYTHON_TOOLS = frozenset({
     "efficiency_guard.py", "guard_command.py", "instruction-footprint.py",
     "docs_result_cache.py", "blind_review.py", "external_practices.py",
     "knowledge.py", "build.py", "check-fresh.py", "lifecycle_inventory.py",
-    "ae_jq.py", "ae_graph.py", "quiet_run.py", "tool_feedback.py",
+    "ae_jq.py", "ae_graph.py", "quiet_run.py", "tool_feedback.py", "telemetry_log.py",
 })
 BOUNDED_DIRECT_BINS = frozenset({
     "quiet-run", "ast-grep", "sg", "jq", "ae-jq", "ae-graph", "duckdb",
@@ -648,6 +648,31 @@ def _evaluate_command_text(command: str, repo_cfg: dict, ae_root: Path) -> tuple
     return True, "allow", ""
 
 
+def _log_guard_telemetry(
+    repo: Path,
+    ae_root: Path,
+    session: str,
+    command: str,
+    event: str,
+    rule_id: str,
+) -> None:
+    try:
+        import telemetry_log
+
+        words = guard_command.unwrap(guard_command.tokens(command), {})
+        cmd_head = telemetry_log.sanitize_token(words[0]) if words else ""
+        telemetry_log.record_event(
+            repo,
+            "efficiency_guard",
+            event,
+            {"rule_id": rule_id, "cmd_head": cmd_head},
+            session=session,
+            ae_root=ae_root,
+        )
+    except (ImportError, OSError, ValueError):
+        pass
+
+
 def _record_and_maybe_trip(
     repo: Path,
     session: str,
@@ -655,6 +680,8 @@ def _record_and_maybe_trip(
     allowed: bool,
     rule_id: str,
     reason: str,
+    *,
+    ae_root: Path = AE_ROOT,
 ) -> tuple[bool, str]:
     now = time.time()
     cmd_hash = hashlib.sha256(command.strip().encode("utf-8")).hexdigest()[:16]
@@ -679,6 +706,7 @@ def _record_and_maybe_trip(
             sess["last_rule"] = ""
             sess["last_cmd_hash"] = ""
             _save_state(repo, state)
+            _log_guard_telemetry(repo, ae_root, session, command, "allow", rule_id)
             return True, ""
 
     blocks = int(sess.get("consecutive_blocks", 0)) + 1
@@ -695,7 +723,9 @@ def _record_and_maybe_trip(
             f"to the user/coordinator immediately (logged in .agent-cache/hook-incidents.jsonl). Detail: {reason}"
         )
         _log_incident(repo, "loop_stop", session, rule_id, command, reason)
+        _log_guard_telemetry(repo, ae_root, session, command, "loop_stop", rule_id)
         return False, loop_msg
+    _log_guard_telemetry(repo, ae_root, session, command, "deny", rule_id)
     return False, reason
 
 
@@ -708,11 +738,12 @@ def evaluate(
 ) -> tuple[bool, str]:
     """Evaluate `command` under bounded-by-default efficiency rules and circuit breaker."""
     resolved_repo = repo.resolve()
+    resolved_ae = ae_root.resolve()
     try:
         repo_cfg = _load_repo_efficiency_cfg(resolved_repo)
         repo_cfg["_repo"] = resolved_repo
-        allowed, rule_id, reason = _evaluate_command_text(command or "", repo_cfg, ae_root.resolve())
-        return _record_and_maybe_trip(resolved_repo, session, command or "", allowed, rule_id, reason)
+        allowed, rule_id, reason = _evaluate_command_text(command or "", repo_cfg, resolved_ae)
+        return _record_and_maybe_trip(resolved_repo, session, command or "", allowed, rule_id, reason, ae_root=resolved_ae)
     except Exception as exc:
         err = f"HOOK_ERROR efficiency_guard: {exc}"
         _log_incident(resolved_repo, "hook_error", session, "hook_error", command or "", str(exc))

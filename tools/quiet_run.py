@@ -184,6 +184,44 @@ def _build_manifest(
     }
 
 
+def _log_quiet_telemetry(
+    log_dir: Path,
+    base: str,
+    code: int,
+    elapsed_ms: int,
+    log_bytes: int,
+    emitted_bytes: int,
+    log_lines: int,
+    used_passthrough: bool,
+) -> None:
+    try:
+        tools_dir = str(Path(__file__).resolve().parent)
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import telemetry_log
+
+        cache_dir = log_dir.parent if log_dir.name == "logs" else log_dir
+        repo_hint = cache_dir.parent if cache_dir.name == ".agent-cache" else cache_dir
+        telemetry_log.record_event(
+            repo_hint,
+            "quiet_run",
+            "exec",
+            {
+                "cmd_head": base,
+                "exit_code": code,
+                "elapsed_ms": elapsed_ms,
+                "log_bytes": log_bytes,
+                "emitted_bytes": emitted_bytes,
+                "saved_bytes": max(0, log_bytes - emitted_bytes),
+                "log_lines": log_lines,
+                "passthrough": used_passthrough,
+            },
+            cache_dir=cache_dir,
+        )
+    except (ImportError, OSError, ValueError):
+        pass
+
+
 def _emit_result(
     code: int,
     timeout_s: int,
@@ -195,7 +233,7 @@ def _emit_result(
     excerpt: Path,
     log_path: Path,
     passthrough: bool,
-) -> None:
+) -> tuple[int, bool]:
     log_bytes = len(raw)
     max_lines = int(os.environ.get("QUIET_RUN_MAX_INLINE_LINES", "20"))
     max_bytes = int(os.environ.get("QUIET_RUN_MAX_INLINE_BYTES", "1536"))
@@ -203,24 +241,31 @@ def _emit_result(
         if passthrough and log_lines <= max_lines and log_bytes <= max_bytes:
             sys.stdout.buffer.write(raw)
             sys.stdout.buffer.flush()
-            return
-        print(
+            return log_bytes, True
+        line = (
             f"PASS code=0 elapsed_ms={elapsed_ms} log_bytes={log_bytes} log_lines={log_lines} "
             f"scope=process-exit substantive_verdict=unassessed obs=sha256:{digest} "
             f"manifest={_display_path(manifest)} log={_display_path(log_path)}"
         )
-        return
+        print(line)
+        return len(line.encode("utf-8")) + 1, False
     extra = f" timeout_s={timeout_s}" if code == 124 else ""
-    print(
+    line = (
         f"FAIL code={code}{extra} elapsed_ms={elapsed_ms} log_bytes={log_bytes} log_lines={log_lines} "
         f"scope=process-exit substantive_verdict=unassessed obs=sha256:{digest} "
         f"manifest={_display_path(manifest)} excerpt={_display_path(excerpt)} log={_display_path(log_path)}"
     )
+    print(line)
+    emitted = len(line.encode("utf-8")) + 1
     if os.environ.get("QUIET_RUN_INLINE_FAILURE", "0") == "1" and excerpt.is_file():
         tail_lines = int(os.environ.get("QUIET_RUN_TAIL_LINES", "80"))
-        print(f"--- requested failure excerpt: last {tail_lines} lines ---")
-        sys.stdout.buffer.write(excerpt.read_bytes())
+        header = f"--- requested failure excerpt: last {tail_lines} lines ---"
+        ex_bytes = excerpt.read_bytes()
+        print(header)
+        sys.stdout.buffer.write(ex_bytes)
         sys.stdout.buffer.flush()
+        emitted += len(header.encode("utf-8")) + 1 + len(ex_bytes)
+    return emitted, False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -262,7 +307,10 @@ def main(argv: list[str] | None = None) -> int:
         timeout_s, elapsed_ms, digest, len(raw), log_lines, excerpt_info,
     )
     manifest.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    _emit_result(code, timeout_s, elapsed_ms, raw, log_lines, digest, manifest, excerpt, log_path, passthrough)
+    emitted_bytes, used_passthrough = _emit_result(
+        code, timeout_s, elapsed_ms, raw, log_lines, digest, manifest, excerpt, log_path, passthrough
+    )
+    _log_quiet_telemetry(log_dir, base, code, elapsed_ms, len(raw), emitted_bytes, log_lines, used_passthrough)
     return code
 
 

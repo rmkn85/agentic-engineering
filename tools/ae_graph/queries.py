@@ -5,6 +5,7 @@ import argparse
 import json
 import sqlite3
 import sys
+import time
 from collections import deque
 from pathlib import Path
 
@@ -12,6 +13,47 @@ from .git_state import _git_cmd, _is_multi_repo_parent, read_head_fast, synced_l
 from .linker import compute_pagerank, is_test_path, is_vendor_or_minified, load_top_symbols
 from .schema import NAME_TO_TIER, TIER_NAMES, EdgeTier, ScopeInfo, split_ident_tokens
 from .store import DEFAULT_DB_REL, sync_graph
+
+_QUERY_CTX: dict[str, str | int] = {}
+
+
+def set_query_context(cmd: str, start_ns: int) -> None:
+    """Record active CLI subcommand and start timestamp for query telemetry."""
+    _QUERY_CTX["cmd"] = cmd
+    _QUERY_CTX["start_ns"] = start_ns
+
+
+def _record_graph_telemetry(scope: ScopeInfo, counts: dict[str, int], hits: int) -> None:
+    cmd = _QUERY_CTX.get("cmd")
+    start_ns = _QUERY_CTX.get("start_ns")
+    _QUERY_CTX.clear()
+    if not isinstance(cmd, str) or not cmd or not isinstance(start_ns, int):
+        return
+    try:
+        ae_root = Path(__file__).resolve().parents[2]
+        tools_dir = str(ae_root / "tools")
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        import telemetry_log
+
+        elapsed_ms = (time.monotonic_ns() - start_ns) // 1_000_000
+        telemetry_log.record_event(
+            scope.repo_root,
+            "ae_graph",
+            "query",
+            {
+                "subcommand": cmd,
+                "elapsed_ms": elapsed_ms,
+                "hits": hits,
+                "indexed": counts.get("indexed_files", 0),
+                "dirty": counts.get("dirty", 0),
+                "parse_errors": counts.get("parse_errors", 0),
+                "virtual_blobs": counts.get("virtual_blobs", 0),
+            },
+            ae_root=ae_root,
+        )
+    except (ImportError, OSError, ValueError):
+        pass
 
 
 def format_scope_line(scope: ScopeInfo, counts: dict[str, int]) -> str:
@@ -38,6 +80,7 @@ def _warn_footer(counts: dict[str, int]) -> list[str]:
 
 
 def _emit(scope: ScopeInfo, counts: dict[str, int], rows: list[str], payload: dict, as_json: bool) -> int:
+    _record_graph_telemetry(scope, counts, len(rows))
     if as_json:
         print(json.dumps({"scope": {
             "repo": scope.repo_name, "branch": scope.branch, "head": scope.head_sha,
