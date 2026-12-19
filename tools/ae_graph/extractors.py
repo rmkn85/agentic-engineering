@@ -159,8 +159,8 @@ def _extract_gd(relpath: str, text: str) -> FileExtraction:
         out.nodes.extend(fn_list)
     for ln, raw in enumerate(text.splitlines(), 1):
         _extract_gd_line(file_qual, ln, raw, ts_funcs, out)
-    # Bundled gdscript grammar lags newer engine syntax; only warn if nothing salvaged.
-    out.parse_error = bool(ts_has_err and not out.nodes and not out.edges)
+    # Bundled gdscript grammar lags newer engine syntax; warn whenever no declarations salvaged.
+    out.parse_error = bool(ts_has_err and not out.nodes)
     return out
 
 
@@ -291,12 +291,17 @@ def _extract_bash(relpath: str, text: str) -> FileExtraction:
 def _extract_sql(text: str) -> FileExtraction:
     out = FileExtraction(lang="sql")
     kind_alias = {"table": "table", "view": "view", "index": "index", "function": "func", "procedure": "func", "type": "type"}
+    cur_table = ""
     for ln, raw in enumerate(text.splitlines(), 1):
         if m := _SQL_CREATE_RE.match(raw):
             name = m.group(2).strip('"`')
-            out.nodes.append(NodeRec(kind_alias[m.group(1).lower()], name, f"sql:{name}", compact_text(raw), ln, ln))
+            kind = kind_alias[m.group(1).lower()]
+            if kind == "table":
+                cur_table = name
+            out.nodes.append(NodeRec(kind, name, f"sql:{name}", compact_text(raw), ln, ln))
         if fk := re.search(r"\bREFERENCES\s+([A-Za-z_][A-Za-z0-9_.]*)", raw, re.IGNORECASE):
-            out.edges.append(EdgeHint(f"sql:{fk.group(1)}", f"sql:table:{fk.group(1)}", "FOREIGN_KEY", EdgeTier.STATIC_AST, 0.90, _PROVIDER, ln))
+            src_tbl = cur_table or "unknown"
+            out.edges.append(EdgeHint(f"sql:{src_tbl}", f"sql:table:{fk.group(1)}", "FOREIGN_KEY", EdgeTier.STATIC_AST, 0.90, _PROVIDER, ln))
     return out
 
 
@@ -304,7 +309,7 @@ class BuiltinCoreProvider:
     """Default zero-daemon offline GraphProvider using stdlib + locked tree-sitter grammars."""
 
     provider_id = _PROVIDER
-    version = "2.2"
+    version = "2.3"
 
     def supports(self, relpath: str, head_bytes: bytes = b"") -> str | None:
         return classify_lang(relpath, head_bytes)

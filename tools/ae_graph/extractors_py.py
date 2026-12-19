@@ -153,6 +153,7 @@ def _salvage_python_ts(text: str, parser) -> FileExtraction:
     out = FileExtraction(lang="python", parse_error=True)
     lines = text.splitlines()
     stack = [parser.parse(text.encode("utf-8", errors="replace")).root_node]
+    seen: set[tuple[str, int]] = set()
     while stack:
         node = stack.pop()
         if node.type in ("class_definition", "function_definition"):
@@ -164,7 +165,14 @@ def _salvage_python_ts(text: str, parser) -> FileExtraction:
                 kind = "class" if node.type == "class_definition" else "func"
                 sig = compact_text(lines[start_ln - 1] if 0 < start_ln <= len(lines) else name)
                 out.nodes.append(NodeRec(kind, name, name, sig, start_ln, max(start_ln, end_ln)))
+                seen.add((name, start_ln))
         stack.extend(reversed(node.children))
+    # Merge regex salvage so declarations wrapped inside Tree-sitter ERROR nodes survive.
+    for rec in _salvage_python_regex(text).nodes:
+        if (rec.name, rec.start_line) not in seen:
+            out.nodes.append(rec)
+            seen.add((rec.name, rec.start_line))
+    out.nodes.sort(key=lambda n: (n.start_line, n.name))
     return out
 
 

@@ -54,9 +54,9 @@ def _extract_ts(text: str, lang: str, parser) -> FileExtraction:
     return out
 
 
-def _cs_java_line(ln: int, raw: str, out: FileExtraction) -> None:
+def _cs_java_line(relpath: str, ln: int, raw: str, out: FileExtraction) -> None:
     if m := _CS_JAVA_IMPORT_RE.match(raw):
-        out.edges.append(EdgeHint(f"file:{out.lang}", f"sym:{m.group(1).split('.')[-1]}", "IMPORTS", EdgeTier.STATIC_AST, 0.85, _PROVIDER, ln))
+        out.edges.append(EdgeHint(f"file:{relpath}", f"sym:{m.group(1).split('.')[-1]}", "IMPORTS", EdgeTier.STATIC_AST, 0.85, _PROVIDER, ln))
         return
     if m := _CS_JAVA_TYPE_RE.match(raw):
         name = m.group(2)
@@ -99,13 +99,12 @@ def extract_polyglot(
     get_ts_parser: Callable[[str], object | None],
 ) -> FileExtraction:
     """Extract declarations via Tree-sitter when ABI-compatible, else deterministic regex fallback."""
-    _ = relpath
     if parser := get_ts_parser(lang):
         return _extract_ts(text, lang, parser)
     out = FileExtraction(lang=lang)
     for ln, raw in enumerate(text.splitlines(), 1):
         if lang in ("csharp", "java"):
-            _cs_java_line(ln, raw, out)
+            _cs_java_line(relpath, ln, raw, out)
         else:
             _other_regex_line(lang, ln, raw, out)
     return out

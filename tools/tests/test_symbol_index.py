@@ -252,6 +252,41 @@ class SymbolIndexTests(unittest.TestCase):
         self.assertIn("candles", tables.stdout)
         self.assertNotIn("\tview\t", tables.stdout)
 
+    def test_p1_untracked_content_hash_sparse_cs_and_syntax_salvage(self):
+        # C3: untracked file discovered immediately.
+        self.write("untracked_mod.py", "def brand_new_sym():\n    return 7\n")
+        self.assertIn("untracked_mod.py:1", self.run_cli("find", "--repo", str(self.repo), "brand_new_sym").stdout)
+
+        # C4: same-size, same-mtime dirty edit detected via content hash.
+        app_p = self.repo / "app.py"
+        st = app_p.stat()
+        orig = app_p.read_text(encoding="utf-8")
+        swapped = orig.replace("run_main", "run_next")
+        self.assertEqual(len(orig), len(swapped))
+        app_p.write_text(swapped, encoding="utf-8")
+        os.utime(app_p, ns=(st.st_atime_ns, st.st_mtime_ns))
+        self.assertIn("run_next", self.run_cli("find", "--repo", str(self.repo), "run_next").stdout)
+        self.assertNotIn("run_main", self.run_cli("find", "--repo", str(self.repo), "run_main").stdout)
+
+        # C5: sparse-checkout unmaterialized tracked file indexed via git cat-file --batch.
+        self.write("sparse_sym.py", "class SparseIndexOnly:\n    pass\n")
+        self.git("add", "sparse_sym.py")
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "sparse")
+        self.git("update-index", "--skip-worktree", "sparse_sym.py")
+        (self.repo / "sparse_sym.py").unlink()
+        self.assertIn("sparse_sym.py:1", self.run_cli("find", "--repo", str(self.repo), "SparseIndexOnly").stdout)
+
+        # C8: .cjs and .cs indexed cleanly without ABI crash or silent skip.
+        self.write("extra.cjs", "function cjsSym() { return 1; }\n")
+        self.write("Extra.cs", "public class CsWidget {\n    public void RunWidget() {}\n}\n")
+        self.assertIn("extra.cjs", self.run_cli("find", "--repo", str(self.repo), "cjsSym").stdout)
+        self.assertIn("Extra.cs", self.run_cli("find", "--repo", str(self.repo), "CsWidget").stdout)
+        self.assertIn("Extra.cs", self.run_cli("find", "--repo", str(self.repo), "RunWidget").stdout)
+
+        # C9: broken Python file salvages valid declarations.
+        self.write("broken_py.py", "class SalvagedCls:\n    def ok(self):\n        return (\n")
+        self.assertIn("SalvagedCls", self.run_cli("find", "--repo", str(self.repo), "SalvagedCls").stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -302,8 +302,16 @@ class AeGraphTests(unittest.TestCase):
         self.assertIn("start_app", self.run_cli("callers", "--repo", str(self.root), "compute_total").stdout)
         self.assertIn("h1", self.run_cli("neighbors", "--repo", str(self.root), "core.py").stdout)
         doc = self.run_cli("doctor", "--repo", str(self.root), "--gc")
-        self.assertIn("PROVIDER builtin-core=2.2", doc.stdout)
+        self.assertIn("PROVIDER builtin-core=2.3", doc.stdout)
         self.assertIn("GC_VACUUMED: 1", doc.stdout)
+
+    def test_gdscript_extends_plus_broken_syntax_still_reports_parse_error(self):
+        self.write("broken.gd", "extends Node\nfunc ((( broken !!!\n    return ???\n")
+        res = self.run_cli("doctor", "--repo", str(self.root))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        doc = json.loads(self.run_cli("doctor", "--repo", str(self.root), "--json").stdout)
+        if doc["parsers"].get("gdscript") == "tree-sitter":
+            self.assertIn("parse_errors=1", res.stdout.splitlines()[0])
 
     def test_turn0_repo_map_excludes_vendor_minified_and_ranks_classes_first(self):
         self.write("vendor/three.min.js", "function minFn() { return 1; }\n")

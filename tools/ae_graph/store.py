@@ -253,9 +253,10 @@ def _relink_and_rank(
         rel: [EdgeHint(*e) for e in json.loads(raw_json)]
         for rel, raw_json in conn.execute("SELECT path, raw_edges FROM files WHERE lang != 'skip'")
     }
-    edge_count = link_all_edges(conn, raw_hints)
+    link_all_edges(conn, raw_hints)
     for ov in overlays or []:
-        edge_count += ov.apply_overlay(conn, scope)
+        ov.apply_overlay(conn, scope)
+    edge_count = conn.execute("SELECT COUNT(*) FROM edges").fetchone()[0]
     ranks = compute_pagerank(conn)
     conn.execute("DELETE FROM pagerank")
     conn.executemany("INSERT INTO pagerank(path, score) VALUES (?, ?)", ranks.items())

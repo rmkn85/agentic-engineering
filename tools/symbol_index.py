@@ -17,10 +17,17 @@ MIN_PYTHON = (3, 12)
 if sys.version_info < MIN_PYTHON:
     raise SystemExit("symbol_index.py requires Python 3.12+")
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "2"
 DEFAULT_DB_REL = ".agent-cache/symbol-index.sqlite"
 DEFAULT_LIMIT = 25
 MAX_SIG_LEN = 120
+
+_TOOLS_DIR = Path(__file__).resolve().parent
+if str(_TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(_TOOLS_DIR))
+from ae_graph.extractors_poly import extract_polyglot
+from ae_graph.extractors_py import extract_python
+from ae_graph.git_state import BatchBlobReader, _git_cmd, hash_file_blake2b
 
 SKIP_DIRS = frozenset({
     ".git", ".agent-cache", ".worktrees", "__pycache__", "node_modules", ".venv", "venv",
@@ -85,7 +92,7 @@ def _classify_lang(rel: str, path: Path) -> str | None:
         return "sh"
     if suffix == ".sql":
         return "sql"
-    if suffix in POLYGLOT_EXTS and _get_ts_parser(POLYGLOT_EXTS[suffix]) is not None:
+    if suffix in POLYGLOT_EXTS:
         return POLYGLOT_EXTS[suffix]
     if not suffix and path.is_file():
         try:
@@ -104,7 +111,8 @@ def _parse_python(text: str) -> tuple[list[tuple[int, str, str, str]], list[tupl
     try:
         tree = ast.parse(text)
     except (SyntaxError, ValueError):
-        return symbols, envs, []
+        salvaged = extract_python("", text, _get_ts_parser)
+        return [(n.start_line, n.kind, n.name, n.sig) for n in salvaged.nodes], envs, []
 
     lines = text.splitlines()
 
@@ -496,7 +504,8 @@ def _parse_sql(text: str) -> tuple[list[tuple[int, str, str, str]], list[tuple[i
 def _parse_polyglot_ts(text: str, lang: str) -> tuple[list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]]:
     parser = _get_ts_parser(lang)
     if parser is None:
-        return [], [], []
+        ext = extract_polyglot("", text, lang, lambda _l: None)
+        return [(n.start_line, n.kind, n.name, n.sig) for n in ext.nodes], [], []
     class_nodes = frozenset({"struct_item", "enum_item", "trait_item", "class_declaration", "interface_declaration", "type_spec", "class_specifier", "struct_specifier"})
     func_nodes = frozenset({"function_item", "function_declaration", "method_declaration", "function_definition", "method"})
     symbols: list[tuple[int, str, str, str]] = []
@@ -516,15 +525,32 @@ def _parse_polyglot_ts(text: str, lang: str) -> tuple[list[tuple[int, str, str, 
     return symbols, [], []
 
 
-def parse_file(rel: str, path: Path) -> tuple[str, list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]] | None:
-    lang = _classify_lang(rel, path)
-    if lang is None:
-        return None
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return None
-    if b"\0" in data[:8192]:
+def _classify_lang_bytes(rel: str, head: bytes) -> str | None:
+    name = Path(rel).name
+    lower = name.lower()
+    if name in ("Makefile", "GNUmakefile", "makefile") or lower.endswith(".mk"):
+        return "makefile"
+    suffix = Path(rel).suffix.lower()
+    if suffix == ".py":
+        return "py"
+    if suffix == ".gd":
+        return "gd"
+    if suffix in (".mjs", ".js", ".cjs", ".ts", ".mts", ".cts", ".tsx", ".jsx"):
+        return "js"
+    if suffix == ".sh":
+        return "sh"
+    if suffix == ".sql":
+        return "sql"
+    if suffix in POLYGLOT_EXTS:
+        return POLYGLOT_EXTS[suffix]
+    if not suffix and head.startswith(b"#!") and (b"sh" in head[:96] or b"bash" in head[:96]):
+        return "sh"
+    return None
+
+
+def parse_bytes(rel: str, data: bytes) -> tuple[str, list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]] | None:
+    lang = _classify_lang_bytes(rel, data[:96])
+    if lang is None or b"\0" in data[:8192]:
         return None
     text = data.decode("utf-8", errors="replace")
     if lang == "py":
@@ -544,8 +570,18 @@ def parse_file(rel: str, path: Path) -> tuple[str, list[tuple[int, str, str, str
     return lang, syms, envs, tgts
 
 
+def parse_file(rel: str, path: Path) -> tuple[str, list[tuple[int, str, str, str]], list[tuple[int, str, str]], list[tuple[int, str, str]]] | None:
+    if _classify_lang(rel, path) is None:
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    return parse_bytes(rel, data)
+
+
 def _git_tracked_state(repo: Path) -> tuple[bool, dict[str, str], set[str]]:
-    proc = subprocess.run(["git", "-C", str(repo), "ls-files", "-s", "-z"], capture_output=True, check=False)
+    proc = _git_cmd(repo, "ls-files", "-s", "-z")
     if proc.returncode != 0:
         return False, {}, set()
     blobs: dict[str, str] = {}
@@ -558,8 +594,18 @@ def _git_tracked_state(repo: Path) -> tuple[bool, dict[str, str], set[str]]:
             continue
         rel = os.fsdecode(path_b)
         blobs.setdefault(rel, parts[1].decode("ascii", errors="replace"))
-    dirty_proc = subprocess.run(["git", "-C", str(repo), "diff-files", "--name-only", "-z"], capture_output=True, check=False)
+    dirty_proc = _git_cmd(repo, "diff-files", "--name-only", "-z")
     dirty = {os.fsdecode(p) for p in dirty_proc.stdout.split(b"\0") if p} if dirty_proc.returncode == 0 else set()
+    untr_proc = _git_cmd(repo, "ls-files", "-o", "--exclude-standard", "-z")
+    if untr_proc.returncode == 0:
+        for p in untr_proc.stdout.split(b"\0"):
+            if not p:
+                continue
+            rel = os.fsdecode(p)
+            if rel.startswith((".agent-cache/", ".worktrees/")) or rel.endswith((".sqlite", ".sqlite-wal", ".sqlite-shm")):
+                continue
+            blobs.setdefault(rel, "")
+            dirty.add(rel)
     return True, blobs, dirty
 
 
@@ -638,6 +684,38 @@ def _init_db(conn: sqlite3.Connection) -> None:
         conn.execute("INSERT INTO meta(key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,))
 
 
+def _write_parsed_file(conn: sqlite3.Connection, rel: str, store_blob: str, is_dirty: int, mtime_ns: int, fsize: int, parsed) -> int:
+    for tbl in ("symbols", "env_reads", "targets"):
+        conn.execute(f"DELETE FROM {tbl} WHERE path = ?", (rel,))
+    if parsed is None:
+        conn.execute(
+            "INSERT OR REPLACE INTO files(path, blob_sha, dirty, mtime_ns, size, lang) VALUES (?, ?, ?, ?, ?, 'skip')",
+            (rel, store_blob, is_dirty, mtime_ns, fsize),
+        )
+        return 0
+    lang, syms, envs, tgts = parsed
+    conn.execute(
+        "INSERT OR REPLACE INTO files(path, blob_sha, dirty, mtime_ns, size, lang) VALUES (?, ?, ?, ?, ?, ?)",
+        (rel, store_blob, is_dirty, mtime_ns, fsize, lang),
+    )
+    if syms:
+        conn.executemany(
+            "INSERT INTO symbols(path, line, kind, name, sig) VALUES (?, ?, ?, ?, ?)",
+            [(rel, ln, k, nm, sg) for ln, k, nm, sg in syms],
+        )
+    if envs:
+        conn.executemany(
+            "INSERT INTO env_reads(path, line, env_name, expr) VALUES (?, ?, ?, ?)",
+            [(rel, ln, en, ex) for ln, en, ex in envs],
+        )
+    if tgts:
+        conn.executemany(
+            "INSERT INTO targets(path, line, target, sig) VALUES (?, ?, ?, ?)",
+            [(rel, ln, tg, sg) for ln, tg, sg in tgts],
+        )
+    return 1
+
+
 def sync_index(repo: Path, db_path: Path) -> tuple[sqlite3.Connection, dict[str, int]]:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path))
@@ -657,7 +735,7 @@ def sync_index(repo: Path, db_path: Path) -> tuple[sqlite3.Connection, dict[str,
     cached = 0
     indexed_files = 0
 
-    with conn:
+    with conn, BatchBlobReader(repo) as blob_reader:
         for stale in set(existing) - set(tracked):
             for tbl in ("symbols", "env_reads", "targets", "files"):
                 conn.execute(f"DELETE FROM {tbl} WHERE path = ?", (stale,))
@@ -666,7 +744,7 @@ def sync_index(repo: Path, db_path: Path) -> tuple[sqlite3.Connection, dict[str,
         for rel, blob_sha in tracked.items():
             is_dirty = 1 if rel in dirty else 0
             rec = existing.get(rel)
-            c_blob, c_dirty, c_mtime, c_size, c_lang = rec if rec is not None else (None, None, None, None, None)
+            c_blob, c_dirty, _c_mtime, c_size, c_lang = rec if rec is not None else (None, None, None, None, None)
             file_path = repo / rel
 
             if rec is not None and is_dirty == 0 and c_dirty == 0 and c_blob == blob_sha:
@@ -676,13 +754,14 @@ def sync_index(repo: Path, db_path: Path) -> tuple[sqlite3.Connection, dict[str,
                 continue
 
             if not file_path.is_file():
+                if is_dirty == 0 and blob_sha:
+                    data = blob_reader.read_blob(blob_sha)
+                    if data is not None:
+                        indexed_files += _write_parsed_file(conn, rel, blob_sha, 0, 0, len(data), parse_bytes(rel, data))
+                        updated += 1
+                        continue
                 if rec is None or c_size != -1 or c_blob != blob_sha or c_dirty != is_dirty:
-                    for tbl in ("symbols", "env_reads", "targets"):
-                        conn.execute(f"DELETE FROM {tbl} WHERE path = ?", (rel,))
-                    conn.execute(
-                        "INSERT OR REPLACE INTO files(path, blob_sha, dirty, mtime_ns, size, lang) VALUES (?, ?, ?, 0, -1, 'skip')",
-                        (rel, blob_sha, is_dirty),
-                    )
+                    indexed_files += _write_parsed_file(conn, rel, blob_sha, is_dirty, 0, -1, None)
                     updated += 1
                 else:
                     cached += 1
@@ -691,47 +770,17 @@ def sync_index(repo: Path, db_path: Path) -> tuple[sqlite3.Connection, dict[str,
             try:
                 st = file_path.stat()
                 mtime_ns, fsize = st.st_mtime_ns, st.st_size
+                store_blob = hash_file_blake2b(file_path) if is_dirty == 1 else blob_sha
             except OSError:
                 continue
 
-            if (rec is not None and is_dirty == 1 and c_dirty == 1 and c_blob == blob_sha
-                    and c_mtime == mtime_ns and c_size == fsize):
+            if rec is not None and is_dirty == 1 and c_dirty == 1 and c_blob == store_blob:
                 cached += 1
                 if c_lang != "skip":
                     indexed_files += 1
                 continue
 
-            parsed = parse_file(rel, file_path)
-            for tbl in ("symbols", "env_reads", "targets"):
-                conn.execute(f"DELETE FROM {tbl} WHERE path = ?", (rel,))
-
-            if parsed is None:
-                conn.execute(
-                    "INSERT OR REPLACE INTO files(path, blob_sha, dirty, mtime_ns, size, lang) VALUES (?, ?, ?, ?, ?, 'skip')",
-                    (rel, blob_sha, is_dirty, mtime_ns, fsize),
-                )
-            else:
-                lang, syms, envs, tgts = parsed
-                conn.execute(
-                    "INSERT OR REPLACE INTO files(path, blob_sha, dirty, mtime_ns, size, lang) VALUES (?, ?, ?, ?, ?, ?)",
-                    (rel, blob_sha, is_dirty, mtime_ns, fsize, lang),
-                )
-                if syms:
-                    conn.executemany(
-                        "INSERT INTO symbols(path, line, kind, name, sig) VALUES (?, ?, ?, ?, ?)",
-                        [(rel, ln, k, nm, sg) for ln, k, nm, sg in syms],
-                    )
-                if envs:
-                    conn.executemany(
-                        "INSERT INTO env_reads(path, line, env_name, expr) VALUES (?, ?, ?, ?)",
-                        [(rel, ln, en, ex) for ln, en, ex in envs],
-                    )
-                if tgts:
-                    conn.executemany(
-                        "INSERT INTO targets(path, line, target, sig) VALUES (?, ?, ?, ?)",
-                        [(rel, ln, tg, sg) for ln, tg, sg in tgts],
-                    )
-                indexed_files += 1
+            indexed_files += _write_parsed_file(conn, rel, store_blob, is_dirty, mtime_ns, fsize, parse_file(rel, file_path))
             updated += 1
 
     counts = {
