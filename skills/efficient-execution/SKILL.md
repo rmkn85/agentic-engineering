@@ -17,6 +17,7 @@ Goal: the same outcome and quality bar, with less model work, wall time and rewo
 8. **Diagnose before you retry.** After a failure, read the error and change the hypothesis. Stop unchanged structural or permission retries; follow [bounded recovery](../../docs/execution/bounded-recovery.md).
 9. **Delegate only for a concrete gain**: a long or noisy operation, independent parallel progress, or fresh judgment. Keep tightly coupled judgment local. Load [orchestrating-workers](../orchestrating-workers/SKILL.md) before you choose a worker, model, effort or spending level.
 10. **Finish the outcome.** Run the proving check. Missing checks remain open; report them. Do executable required work now instead of listing it as next steps. In long work, use [steering-delivery](../steering-delivery/SKILL.md) at checkpoints.
+11. **Never overlook broken tools — close the feedback loop.** If a wrapper, hook, or code index fails on your OS (macOS/Windows/Linux), omits key failure output, or misses code you just wrote or already saw in context, do not work around it silently. Log it via `AE/tools/tool_feedback.py report --repo . --tool <name> --symptom <kind> --detail "..."` (which surfaces on `Stop`/`SessionStart`), fix it in `AE` with a regression test when editable and in scope, or report it explicitly to the user.
 
 Code changes: load the matching skill from the [skills index](../README.md) for the shape of the change.
 

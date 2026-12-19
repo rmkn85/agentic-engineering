@@ -9,6 +9,11 @@ import unittest
 
 
 QUIET_RUN = Path(__file__).resolve().parents[1] / "quiet-run"
+QUIET_RUN_PY = Path(__file__).resolve().parents[1] / "quiet_run.py"
+TOOLS_DIR = Path(__file__).resolve().parents[1]
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+import quiet_run  # noqa: E402
 
 
 class QuietRunTests(unittest.TestCase):
@@ -66,6 +71,34 @@ class QuietRunTests(unittest.TestCase):
             self.assertEqual(manifest["timeout_s"], 1)
             log_text = next(Path(root).glob("*/full.log")).read_text()
             self.assertIn("TIMEOUT after 1s", log_text)
+
+    def test_direct_python_runner_and_cross_platform_elapsed_ms(self):
+        with tempfile.TemporaryDirectory() as root:
+            res = subprocess.run(
+                [sys.executable, str(QUIET_RUN_PY), "--", sys.executable, "-c", "print('ok')"],
+                env={**os.environ, "QUIET_RUN_LOG_DIR": root}, capture_output=True, text=True, check=False,
+            )
+            self.assertEqual(res.returncode, 0, res.stderr)
+            self.assertTrue(res.stdout.startswith("PASS code=0 elapsed_ms="), res.stdout)
+            manifest = json.loads(next(Path(root).glob("*/manifest.json")).read_text())
+            self.assertIsInstance(manifest["elapsed_ms"], int)
+            self.assertGreaterEqual(manifest["elapsed_ms"], 0)
+
+    def test_missing_excerpt_self_check_logs_tool_defect(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log_file = root / "full.log"
+            excerpt_file = root / "failure-excerpt.log"
+            log_file.write_text("boom\n", encoding="utf-8")
+            excerpt_file.write_bytes(b"")
+            ok = quiet_run._check_excerpt_invariant(1, log_file.stat().st_size, excerpt_file, log_file, root=root)
+            self.assertFalse(ok)
+            incidents = root / ".agent-cache" / "hook-incidents.jsonl"
+            self.assertTrue(incidents.is_file())
+            row = json.loads(incidents.read_text(encoding="utf-8").strip())
+            self.assertEqual(row["kind"], "tool_defect")
+            self.assertEqual(row["tool"], "quiet-run")
+            self.assertEqual(row["symptom"], "missing-output")
 
 
 if __name__ == "__main__":

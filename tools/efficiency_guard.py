@@ -33,7 +33,7 @@ BOUNDED_PYTHON_TOOLS = frozenset({
     "efficiency_guard.py", "guard_command.py", "instruction-footprint.py",
     "docs_result_cache.py", "blind_review.py", "external_practices.py",
     "knowledge.py", "build.py", "check-fresh.py", "lifecycle_inventory.py",
-    "ae_jq.py", "ae_graph.py",
+    "ae_jq.py", "ae_graph.py", "quiet_run.py", "tool_feedback.py",
 })
 BOUNDED_DIRECT_BINS = frozenset({
     "quiet-run", "ast-grep", "sg", "jq", "ae-jq", "ae-graph", "duckdb",

@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+import sys
 from collections import deque
 from pathlib import Path
 
@@ -176,6 +177,39 @@ def _collect_extra_find(conn: sqlite3.Connection, q_low: str, kind_filter: str |
     return extras
 
 
+def _log_tool_defect(root: Path, tool: str, symptom: str, detail: str) -> None:
+    try:
+        tools_dir = str(Path(__file__).resolve().parents[1])
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from tool_feedback import record_tool_defect
+
+        record_tool_defect(root, tool, symptom, detail)
+    except (ImportError, OSError, ValueError):
+        pass
+
+
+def _zero_hit_diagnostics(conn: sqlite3.Connection, scope: ScopeInfo, q_raw: str, q_low: str) -> list[str]:
+    q_norm = q_low.replace("_", "").replace("-", "")
+    err_paths: list[str] = []
+    path_hits: list[str] = []
+    for path, parse_err in conn.execute("SELECT path, parse_error FROM files ORDER BY path"):
+        p_low = path.lower()
+        if q_low not in p_low and (not q_norm or q_norm not in p_low.replace("_", "").replace("-", "")):
+            continue
+        if parse_err:
+            err_paths.append(path)
+        else:
+            path_hits.append(path)
+    if err_paths:
+        detail = f"0 hits for {q_raw!r} while matching file(s) had parse_error: {', '.join(err_paths[:3])}"
+        _log_tool_defect(scope.repo_root, "ae-graph", "missing-symbol", detail)
+        return [f"WARN: {detail} (logged to hook-incidents.jsonl)"]
+    if path_hits:
+        return [f"WARN: 0 symbols matched {q_raw!r}, but path(s) exist: {', '.join(path_hits[:3])} (inspect/fix extractor or log via tool_feedback.py)"]
+    return []
+
+
 def cmd_find(args: argparse.Namespace) -> int:
     conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
     q_raw = args.query.strip()
@@ -200,10 +234,12 @@ def cmd_find(args: argparse.Namespace) -> int:
             scored.append((rank, path, s_ln, kind, qual, sig))
 
     scored.extend(_collect_extra_find(conn, q_low, args.kind))
+    extra_warns = _zero_hit_diagnostics(conn, scope, q_raw, q_low) if not scored else []
     conn.close()
     scored.sort(key=lambda r: (r[0], r[1], r[2], r[4]))
     limit = max(1, args.limit)
     rows = [f"{p}:{ln}\t{k}\t{q}\t{s}{_owner_suffix(p, scope)}" for _, p, ln, k, q, s in scored[:limit]]
+    rows.extend(extra_warns)
     if len(scored) > limit:
         rows.append(f"+{len(scored) - limit} more")
     items = [{"path": p, "line": ln, "kind": k, "name": q, "sig": s, "synced_from": synced_label(p, scope.synced_sources)} for _, p, ln, k, q, s in scored[:limit]]
@@ -364,7 +400,7 @@ def read_turn0_repo_map(repo_root: Path, ae_tools: Path) -> list[str]:
     if not db_file.is_file():
         return [f"REPO_MAP: cold -> run {ae_tools}/ae-graph map --repo ."]
     try:
-        conn = sqlite3.connect(f"file:{db_file.as_posix()}?mode=ro", uri=True, timeout=0.02)
+        conn = sqlite3.connect(f"{db_file.as_uri()}?mode=ro", uri=True, timeout=0.02)
         meta = dict(conn.execute("SELECT key, value FROM meta"))
         conn.close()
     except sqlite3.Error:

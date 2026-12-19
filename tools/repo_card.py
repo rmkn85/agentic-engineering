@@ -209,7 +209,7 @@ def build_card(root: Path, ae_root: Path = AE_ROOT) -> dict:
     }
 
 
-def format_card(card: dict) -> str:
+def format_card(card: dict, platform_name: str | None = None) -> str:
     """Format runtime card into <= 16 dense lines for Turn-0 model injection."""
     ep = card["entrypoints"]
     ep_parts: list[str] = []
@@ -232,16 +232,20 @@ def format_card(card: dict) -> str:
     )
     caps_line = " | ".join(card["lint_caps"]) if card["lint_caps"] else "none-declared"
     ae = card["ae_tools"]
+    is_win = (platform_name or sys.platform) == "win32"
+    ae_graph = f"{ae}/ae-graph.cmd" if is_win else f"{ae}/ae-graph"
+    quiet = f"{ae}/quiet-run.cmd" if is_win else f"{ae}/quiet-run"
+    py_bin = "python" if is_win else "python3"
 
     lines = [
         f"RUNTIME_CARD {card['repo']} branch={card['branch']} head={card['head']} root={card['root']}",
         "ENTRYPOINTS: " + (" ".join(ep_parts) if ep_parts else "none"),
         f"TOOLCHAIN: {tc_line}",
         f"LINT_CAPS: {caps_line}",
-        f"NAV: ast-grep(sg) | {ae}/ae-graph map|find|outline|callers|callees|impact|neighbors|routes|schema|doctor --repo .",
-        f"DATA: ae-jq (auto-TSV/rounded jq) | duckdb | python3 {ae}/compact_probe.py dir|media",
-        f"EXEC: {ae}/quiet-run -- <cmd> | {ae}/observation-recall.py",
-        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/ae-graph for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling loops; report hook blocks/errors immediately.",
+        f"NAV: ast-grep(sg) | {ae_graph} map|find|outline|callers|callees|impact|neighbors|routes|schema|doctor --repo .",
+        f"DATA: ae-jq (auto-TSV/rounded jq) | duckdb | {py_bin} {ae}/compact_probe.py dir|media",
+        f"EXEC: {quiet} -- <cmd> | {ae}/observation-recall.py | {ae}/tool_feedback.py",
+        "RULES: (1) Use ENTRYPOINTS/TOOLCHAIN directly; zero .venv/which probing. (2) Use ast-grep/ae-graph for code/DDL, ae-jq/duckdb for bulk data, quiet-run for unbounded commands. (3) No polling; if a tool fails on your OS, hides key output, or misses known/just-written code, never ignore it — log via tool_feedback.py, fix it if editable, or report it.",
     ]
     lines.extend(card.get("repo_map", [])[:5])
     return "\n".join(lines[:16])

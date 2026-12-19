@@ -403,6 +403,28 @@ class AeGraphTests(unittest.TestCase):
         imp = self.run_cli("impact", "--repo", str(self.root), "EncounterState").stdout
         self.assertIn("runner.gd", imp)
 
+    def test_find_zero_hits_with_matching_parse_error_file_warns_and_logs_tool_defect(self):
+        self.write("broken_target.gd", "extends Node\nfunc ((( !!!\n")
+        res = self.run_cli("find", "--repo", str(self.root), "broken_target")
+        doc = json.loads(self.run_cli("doctor", "--repo", str(self.root), "--json").stdout)
+        if doc["parsers"].get("gdscript") == "tree-sitter":
+            self.assertIn("WARN:", res.stdout)
+            incidents = self.root / ".agent-cache" / "hook-incidents.jsonl"
+            self.assertTrue(incidents.is_file())
+            row = json.loads(incidents.read_text(encoding="utf-8").splitlines()[-1])
+            self.assertEqual(row["kind"], "tool_defect")
+            self.assertEqual(row["tool"], "ae-graph")
+            self.assertEqual(row["symptom"], "missing-symbol")
+        else:
+            self.assertIn("WARN:", res.stdout)
+
+    def test_outline_warns_when_nonempty_file_has_zero_declarations(self):
+        self.write("constants_only.txt", "plain non-empty text\n")
+        res = self.run_cli("outline", "--repo", str(self.root), "constants_only.txt")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("WARN: no declarations indexed for constants_only.txt", res.stdout)
+        self.assertIn("tool_feedback.py", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

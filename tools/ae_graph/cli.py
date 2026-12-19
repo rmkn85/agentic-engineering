@@ -35,7 +35,14 @@ def cmd_outline(args: argparse.Namespace) -> int:
         items.append({"path": rel, "start_line": s_ln, "end_line": e_ln, "kind": kind, "name": qual, "in": indeg, "out": outdeg, "sig": sig})
     conn.close()
     if not rows:
-        rows.append(f"INFO: no declarations indexed for {rel}")
+        fpath = scope.repo_root / rel
+        if fpath.is_file() and fpath.stat().st_size > 0:
+            rows.append(
+                f"WARN: no declarations indexed for {rel} (size={fpath.stat().st_size}B) — "
+                "if code is present, fix extractor or log via tool_feedback.py"
+            )
+        else:
+            rows.append(f"INFO: no declarations indexed for {rel}")
     return _emit(scope, counts, rows, {"items": items}, args.json)
 
 

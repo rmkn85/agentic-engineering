@@ -66,6 +66,15 @@ class RepoCardTests(unittest.TestCase):
         self.assertEqual(parsed["repo"], TOOLS.parent.name)
         self.assertIn("check", parsed["entrypoints"]["make"])
 
+    def test_windows_formatting_and_feedback_loop_rule(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            card = repo_card.build_card(Path(tmp))
+            rendered = repo_card.format_card(card, platform_name="win32")
+            self.assertIn("/ae-graph.cmd", rendered)
+            self.assertIn("/quiet-run.cmd", rendered)
+            self.assertIn("python ", rendered)
+            self.assertIn("tool_feedback.py", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
