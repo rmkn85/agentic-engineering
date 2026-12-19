@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect x="1" y="1" width="958" height="538" rx="16" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+  <rect x="36" y="22" width="184" height="28" rx="14" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+  <text x="128" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#38BDF8">AGENTIC ENGINEERING</text>
+  <rect x="232" y="22" width="78" height="28" rx="14" fill="#452E10" stroke="#FBBF24" stroke-width="1"/>
+  <text x="271" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#FCD34D">IMPACT</text>
+  <text x="924" y="41" text-anchor="end" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#94A3B8">5 / 6</text>
+
+  <text x="36" y="96" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="700" fill="#F8FAFC">Same task, same quality — far less noise</text>
+  <text x="36" y="126" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14.5" fill="#94A3B8">Compare a typical unguided agent turn with an Agentic Engineering workflow.</text>
+  <line x1="36" y1="142" x2="924" y2="142" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- BEFORE column -->
+  <rect x="36" y="162" width="434" height="312" rx="12" fill="#1E293B" stroke="#FB7185" stroke-width="1.4"/>
+  <rect x="36" y="162" width="434" height="44" rx="12" fill="#4C1D2D"/>
+  <rect x="36" y="190" width="434" height="16" fill="#4C1D2D"/>
+  <text x="60" y="190" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="0.6" fill="#FDA4AF">BEFORE — TYPICAL AGENT LOOP</text>
+
+  <text x="60" y="234" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#FDA4AF">ls -la / which python / find .</text>
+  <text x="60" y="253" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Burns 3 turns just probing repository setup.</text>
+
+  <text x="60" y="286" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#FDA4AF">rg foo</text>
+  <text x="60" y="305" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Dumps 200 matches; blind to branch &amp; worktree scope.</text>
+
+  <text x="60" y="338" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#FDA4AF">pytest -vv</text>
+  <text x="60" y="357" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Pastes 400 lines into chat, re-billed every turn.</text>
+
+  <text x="60" y="390" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#FDA4AF">jq . report.json</text>
+  <text x="60" y="409" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">150 lines of repeated JSON keys per query.</text>
+
+  <rect x="56" y="426" width="394" height="32" rx="6" fill="#2A121C"/>
+  <text x="253" y="447" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#FDA4AF">Outcome: bloated context, slow turns, retries</text>
+
+  <!-- AFTER column -->
+  <rect x="490" y="162" width="434" height="312" rx="12" fill="#1E293B" stroke="#34D399" stroke-width="1.4"/>
+  <rect x="490" y="162" width="434" height="44" rx="12" fill="#0B2E26"/>
+  <rect x="490" y="190" width="434" height="16" fill="#0B2E26"/>
+  <text x="514" y="190" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14" font-weight="700" letter-spacing="0.6" fill="#6EE7B7">AFTER — AGENTIC ENGINEERING</text>
+
+  <text x="514" y="234" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#6EE7B7">Turn-0 REPO_MAP</text>
+  <text x="514" y="253" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Key hubs, active edits &amp; entrypoints up front.</text>
+
+  <text x="514" y="286" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#6EE7B7">ae-graph find / callers / impact</text>
+  <text x="514" y="305" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Exact SCOPE header, deduped calls &amp; TESTS rollup.</text>
+
+  <text x="514" y="338" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#6EE7B7">quiet-run -- pytest -q</text>
+  <text x="514" y="357" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">1-line receipt + exact failure slice only if red.</text>
+
+  <text x="514" y="390" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" font-weight="700" fill="#6EE7B7">ae-jq '.metrics' report.json</text>
+  <text x="514" y="409" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Compact TSV rows (key   p50   p95), rounded cleanly.</text>
+
+  <rect x="510" y="426" width="394" height="32" rx="6" fill="#0B2E26"/>
+  <text x="707" y="447" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" font-weight="600" fill="#6EE7B7">Outcome: sharp focus, lower burn, verified finish</text>
+
+  <!-- Footer -->
+  <rect x="36" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="78" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="120" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="162" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="204" y="508" width="36" height="5" rx="2.5" fill="#38BDF8"/>
+  <rect x="246" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <text x="924" y="514" text-anchor="end" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11.5" fill="#64748B">Click slide links below to pause &amp; inspect</text>
+</svg>

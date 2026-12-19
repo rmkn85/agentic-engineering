@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect x="1" y="1" width="958" height="538" rx="16" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+  <rect x="36" y="22" width="184" height="28" rx="14" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+  <text x="128" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#38BDF8">AGENTIC ENGINEERING</text>
+  <rect x="232" y="22" width="82" height="28" rx="14" fill="#2E1B5E" stroke="#A78BFA" stroke-width="1"/>
+  <text x="273" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#C4B5FD">TOOLKIT</text>
+  <text x="924" y="41" text-anchor="end" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#94A3B8">4 / 6</text>
+
+  <text x="36" y="96" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="700" fill="#F8FAFC">Four everyday tools that do the heavy lifting</text>
+  <text x="36" y="126" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14.5" fill="#94A3B8">Drop-in local CLIs (Bash + Python 3.12+) that work across any repository.</text>
+  <line x1="36" y1="142" x2="924" y2="142" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Tool 1 -->
+  <rect x="36" y="164" width="434" height="146" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="36" y="164" width="6" height="146" rx="3" fill="#38BDF8"/>
+  <text x="60" y="196" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="16" font-weight="700" fill="#7DD3FC">tools/ae-graph</text>
+  <rect x="60" y="210" width="386" height="28" rx="6" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+  <text x="72" y="229" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12" fill="#E2E8F0">ae-graph map|find|callers|impact --repo .</text>
+  <text x="60" y="264" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">Live code graph &amp; blast radius. Indexes dirty and</text>
+  <text x="60" y="285" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">untracked edits &amp; worktrees in ~65ms warm.</text>
+
+  <!-- Tool 2 -->
+  <rect x="490" y="164" width="434" height="146" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="490" y="164" width="6" height="146" rx="3" fill="#34D399"/>
+  <text x="514" y="196" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="16" font-weight="700" fill="#6EE7B7">tools/quiet-run</text>
+  <rect x="514" y="210" width="386" height="28" rx="6" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+  <text x="526" y="229" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12" fill="#E2E8F0">quiet-run -- pytest -q</text>
+  <text x="514" y="264" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">Stores full stdout/stderr on disk and prints one</text>
+  <text x="514" y="285" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">PASS/FAIL receipt with a pointer to the excerpt.</text>
+
+  <!-- Tool 3 -->
+  <rect x="36" y="328" width="434" height="146" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="36" y="328" width="6" height="146" rx="3" fill="#A78BFA"/>
+  <text x="60" y="360" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="16" font-weight="700" fill="#C4B5FD">tools/ae-jq</text>
+  <rect x="60" y="374" width="386" height="28" rx="6" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+  <text x="72" y="393" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12" fill="#E2E8F0">ae-jq '.metrics' report.json</text>
+  <text x="60" y="428" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">Auto-compacts JSON objects/arrays into tight</text>
+  <text x="60" y="449" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">rounded TSV (~6-8x fewer tokens than pretty JSON).</text>
+
+  <!-- Tool 4 -->
+  <rect x="490" y="328" width="434" height="146" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="490" y="328" width="6" height="146" rx="3" fill="#FBBF24"/>
+  <text x="514" y="360" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="16" font-weight="700" fill="#FCD34D">tools/observation-recall.py</text>
+  <rect x="514" y="374" width="386" height="28" rx="6" fill="#0F172A" stroke="#334155" stroke-width="1"/>
+  <text x="526" y="393" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12" fill="#E2E8F0">observation-recall.py &lt;log-id&gt; --grep ERROR</text>
+  <text x="514" y="428" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">Fetches exact hash-verified slices of saved logs</text>
+  <text x="514" y="449" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" fill="#CBD5E1">only when debugging a failure — never full dumps.</text>
+
+  <!-- Footer -->
+  <rect x="36" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="78" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="120" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="162" y="508" width="36" height="5" rx="2.5" fill="#38BDF8"/>
+  <rect x="204" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <rect x="246" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <text x="924" y="514" text-anchor="end" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11.5" fill="#64748B">Click slide links below to pause &amp; inspect</text>
+</svg>

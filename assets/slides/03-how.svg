@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect x="1" y="1" width="958" height="538" rx="16" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+  <rect x="36" y="22" width="184" height="28" rx="14" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+  <text x="128" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#38BDF8">AGENTIC ENGINEERING</text>
+  <rect x="232" y="22" width="60" height="28" rx="14" fill="#0B2E26" stroke="#34D399" stroke-width="1"/>
+  <text x="262" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6EE7B7">HOW</text>
+  <text x="924" y="41" text-anchor="end" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#94A3B8">3 / 6</text>
+
+  <text x="36" y="96" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="700" fill="#F8FAFC">How it works: wrap the LLM in a deterministic loop</text>
+  <text x="36" y="126" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14.5" fill="#94A3B8">Spend model reasoning on judgment; push search, filtering, and log storage to local tools.</text>
+  <line x1="36" y1="142" x2="924" y2="142" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Stage 1 -->
+  <rect x="36" y="182" width="198" height="202" rx="12" fill="#1E293B" stroke="#38BDF8" stroke-width="1.5"/>
+  <rect x="52" y="198" width="64" height="22" rx="11" fill="#0C3547"/>
+  <text x="84" y="213" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#7DD3FC">STEP 1</text>
+  <text x="52" y="248" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">Turn-0 Card</text>
+  <text x="52" y="274" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="11.5" fill="#7DD3FC">repo_card.py</text>
+  <text x="52" y="302" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">Compact &lt;=180-tok</text>
+  <text x="52" y="321" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">REPO_MAP + active</text>
+  <text x="52" y="340" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">edits + exact tool</text>
+  <text x="52" y="359" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">entrypoints up front.</text>
+
+  <!-- Arrow 1->2 -->
+  <line x1="238" y1="283" x2="256" y2="283" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="256,277 265,283 256,289" fill="#64748B"/>
+
+  <!-- Stage 2 -->
+  <rect x="266" y="182" width="198" height="202" rx="12" fill="#1E293B" stroke="#34D399" stroke-width="1.5"/>
+  <rect x="282" y="198" width="64" height="22" rx="11" fill="#0B2E26"/>
+  <text x="314" y="213" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#6EE7B7">STEP 2</text>
+  <text x="282" y="248" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">Local Tools</text>
+  <text x="282" y="274" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="11.5" fill="#6EE7B7">0 LLM tokens</text>
+  <text x="282" y="302" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">~65ms warm queries</text>
+  <text x="282" y="321" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">via ae-graph, quiet-</text>
+  <text x="282" y="340" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">run, and ae-jq. Raw</text>
+  <text x="282" y="359" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">output stays on disk.</text>
+
+  <!-- Arrow 2->3 -->
+  <line x1="468" y1="283" x2="486" y2="283" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="486,277 495,283 486,289" fill="#64748B"/>
+
+  <!-- Stage 3 -->
+  <rect x="496" y="182" width="198" height="202" rx="12" fill="#1E293B" stroke="#A78BFA" stroke-width="1.5"/>
+  <rect x="512" y="198" width="64" height="22" rx="11" fill="#2E1B5E"/>
+  <text x="544" y="213" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#C4B5FD">STEP 3</text>
+  <text x="512" y="248" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">LLM Judgment</text>
+  <text x="512" y="274" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="11.5" fill="#C4B5FD">small exact slices</text>
+  <text x="512" y="302" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">Reads only owning</text>
+  <text x="512" y="321" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">files and failure</text>
+  <text x="512" y="340" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">excerpts, then edits</text>
+  <text x="512" y="359" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">target code cleanly.</text>
+
+  <!-- Arrow 3->4 -->
+  <line x1="698" y1="283" x2="716" y2="283" stroke="#64748B" stroke-width="2.5"/>
+  <polygon points="716,277 725,283 716,289" fill="#64748B"/>
+
+  <!-- Stage 4 -->
+  <rect x="726" y="182" width="198" height="202" rx="12" fill="#1E293B" stroke="#FBBF24" stroke-width="1.5"/>
+  <rect x="742" y="198" width="64" height="22" rx="11" fill="#452E10"/>
+  <text x="774" y="213" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="10.5" font-weight="700" fill="#FCD34D">STEP 4</text>
+  <text x="742" y="248" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" fill="#F8FAFC">Verify &amp; Gate</text>
+  <text x="742" y="274" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="11.5" fill="#FCD34D">bounded proof</text>
+  <text x="742" y="302" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">Runs scoped checks,</text>
+  <text x="742" y="321" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">keeps 1-line receipt,</text>
+  <text x="742" y="340" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">and gates finish on</text>
+  <text x="742" y="359" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="12.5" fill="#CBD5E1">real verified pass.</text>
+
+  <!-- Progressive Evidence Strip -->
+  <rect x="36" y="410" width="888" height="66" rx="10" fill="#172033" stroke="#334155" stroke-width="1.2"/>
+  <text x="58" y="434" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#94A3B8">PROGRESSIVE EVIDENCE (OPEN ONLY AS DEEP AS NEEDED)</text>
+  <text x="58" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="#6EE7B7">1-line verdict</text>
+  <text x="195" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#64748B">-&gt;</text>
+  <text x="232" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="#FCD34D">failure excerpt</text>
+  <text x="380" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#64748B">-&gt;</text>
+  <text x="418" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="#7DD3FC">exact log slice</text>
+  <text x="564" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#64748B">-&gt;</text>
+  <text x="602" y="458" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="600" fill="#CBD5E1">full raw log on disk</text>
+
+  <!-- Footer -->
+  <rect x="36" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="78" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="120" y="508" width="36" height="5" rx="2.5" fill="#38BDF8"/>
+  <rect x="162" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <rect x="204" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <rect x="246" y="508" width="36" height="5" rx="2.5" fill="#334155"/>
+  <text x="924" y="514" text-anchor="end" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11.5" fill="#64748B">Click slide links below to pause &amp; inspect</text>
+</svg>

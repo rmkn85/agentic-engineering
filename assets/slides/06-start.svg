@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540" viewBox="0 0 960 540">
+  <rect x="1" y="1" width="958" height="538" rx="16" fill="#0F172A" stroke="#334155" stroke-width="2"/>
+  <rect x="36" y="22" width="184" height="28" rx="14" fill="#1E293B" stroke="#334155" stroke-width="1"/>
+  <text x="128" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#38BDF8">AGENTIC ENGINEERING</text>
+  <rect x="232" y="22" width="110" height="28" rx="14" fill="#0B2E26" stroke="#34D399" stroke-width="1"/>
+  <text x="287" y="40" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11" font-weight="700" letter-spacing="0.8" fill="#6EE7B7">QUICK START</text>
+  <text x="924" y="41" text-anchor="end" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" fill="#94A3B8">6 / 6</text>
+
+  <text x="36" y="96" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="700" fill="#F8FAFC">Start in 60 seconds — pick the path that fits</text>
+  <text x="36" y="126" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="14.5" fill="#94A3B8">Adopt one tool today, or connect the full plugin across your workspaces.</text>
+  <line x1="36" y1="142" x2="924" y2="142" stroke="#1E293B" stroke-width="1.5"/>
+
+  <!-- Step 1 -->
+  <rect x="36" y="162" width="888" height="76" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="36" y="162" width="6" height="76" rx="3" fill="#38BDF8"/>
+  <circle cx="72" cy="200" r="16" fill="#0C3547" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="72" y="205" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#7DD3FC">1</text>
+  <text x="104" y="191" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="15.5" font-weight="700" fill="#F8FAFC">Tools alone (zero setup — Bash + Python 3.12+)</text>
+  <text x="104" y="218" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" fill="#7DD3FC">tools/quiet-run -- &lt;test cmd&gt;   |   tools/ae-graph map --repo .</text>
+
+  <!-- Step 2 -->
+  <rect x="36" y="252" width="888" height="76" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="36" y="252" width="6" height="76" rx="3" fill="#34D399"/>
+  <circle cx="72" cy="290" r="16" fill="#0B2E26" stroke="#34D399" stroke-width="1.2"/>
+  <text x="72" y="295" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#6EE7B7">2</text>
+  <text x="104" y="281" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="15.5" font-weight="700" fill="#F8FAFC">Claude Code plugin</text>
+  <text x="104" y="308" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12" fill="#6EE7B7">/plugin marketplace add rmkn85/agentic-engineering   -&gt;   /plugin install agentic-engineering@agentic-engineering</text>
+
+  <!-- Step 3 -->
+  <rect x="36" y="342" width="888" height="76" rx="12" fill="#1E293B" stroke="#334155" stroke-width="1.2"/>
+  <rect x="36" y="342" width="6" height="76" rx="3" fill="#A78BFA"/>
+  <circle cx="72" cy="380" r="16" fill="#2E1B5E" stroke="#A78BFA" stroke-width="1.2"/>
+  <text x="72" y="385" text-anchor="middle" font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="13" font-weight="700" fill="#C4B5FD">3</text>
+  <text x="104" y="371" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="15.5" font-weight="700" fill="#F8FAFC">Any other agent (Codex, Cursor, Antigravity)</text>
+  <text x="104" y="398" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13" fill="#CBD5E1">Clone beside your project and point your agent at <tspan font-family="'Adwaita Mono', 'Hack', 'DejaVu Sans Mono', ui-monospace, monospace" font-size="12.5" fill="#C4B5FD">skills/efficient-execution/SKILL.md</tspan></text>
+
+  <!-- Bottom CTA Bar -->
+  <rect x="36" y="432" width="888" height="44" rx="10" fill="#0B2E26" stroke="#34D399" stroke-width="1.2"/>
+  <text x="480" y="459" text-anchor="middle" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="13.5" font-weight="600" fill="#E2E8F0">Next read:  skills/efficient-execution/SKILL.md (1 page)   |   docs/adoption/quick-wins.md</text>
+
+  <!-- Footer -->
+  <rect x="36" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="78" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="120" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="162" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="204" y="508" width="36" height="5" rx="2.5" fill="#0EA5E9"/>
+  <rect x="246" y="508" width="36" height="5" rx="2.5" fill="#38BDF8"/>
+  <text x="924" y="514" text-anchor="end" font-family="'Adwaita Sans', 'Cantarell', 'DejaVu Sans', system-ui, -apple-system, sans-serif" font-size="11.5" fill="#64748B">Click slide links below to pause &amp; inspect</text>
+</svg>

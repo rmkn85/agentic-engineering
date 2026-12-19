@@ -4,6 +4,26 @@ Practical, measurable techniques for accomplishing the **same agentic engineerin
 
 This repository does **not** decide what product should be built, set product priorities, or grant scope and permission changes. The task, intended result, and quality bar are inputs. It guides efficient execution and technical delivery steering within that contract: the coordinator may revise the implementation approach, sequencing, decomposition and forecasts, but not silently change the requested outcome.
 
+## Quick visual tour (for newcomers)
+
+![Agentic Engineering — 6-slide visual tour: why, what, how, toolkit, before vs. after, and 60-second start](assets/newcomer-slideshow.gif)
+
+Pause or zoom any slide: [1 · Why](assets/slides/01-why.svg) · [2 · What](assets/slides/02-what.svg) · [3 · How](assets/slides/03-how.svg) · [4 · Toolkit](assets/slides/04-toolkit.svg) · [5 · Impact](assets/slides/05-before-after.svg) · [6 · Quick start](assets/slides/06-start.svg)
+
+<details>
+<summary>Browse the 6 slides as text</summary>
+
+| Slide | Focus | Takeaway |
+| --- | --- | --- |
+| [1](assets/slides/01-why.svg) | **Why** | Most wasted agent cost comes from log floods, blind searches, stale branch/retry loops, and bloated always-on prompts — not weak AI. |
+| [2](assets/slides/02-what.svg) | **What** | A portable toolkit combining local zero-daemon CLIs (`tools/`), on-demand workflows (`skills/`), and measurable guardrails (`docs/`, `make`). |
+| [3](assets/slides/03-how.svg) | **How** | Wrap the LLM in a deterministic loop: Turn-0 card → local tools → small exact slices for LLM judgment → bounded verification & progressive evidence. |
+| [4](assets/slides/04-toolkit.svg) | **Toolkit** | `ae-graph` (live code graph), `quiet-run` (1-line log receipts), `ae-jq` (compact TSV), and `observation-recall.py` (sliced log lookup). |
+| [5](assets/slides/05-before-after.svg) | **Impact** | Replace setup probing, raw `rg`, verbose test dumps, and pretty JSON with `REPO_MAP`, scoped graph queries, 1-line verdicts, and rounded TSV. |
+| [6](assets/slides/06-start.svg) | **Quick start** | Start with standalone tools (`Bash` + Python 3.12+), install the Claude Code plugin, or clone beside any project and read `skills/efficient-execution/SKILL.md`. |
+
+</details>
+
 ## Use it in your project
 
 1. **Claude Code plugin.** `/plugin marketplace add rmkn85/agentic-engineering`, then `/plugin install agentic-engineering@agentic-engineering`. The skills in [`skills/`](skills/README.md) load on demand by their descriptions.
