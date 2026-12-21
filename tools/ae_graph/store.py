@@ -1,9 +1,12 @@
 """Two-layer SQLite v2 store: shared content-addressed blob cache + per-checkout resolved graph."""
 from __future__ import annotations
 
+import errno
 import json
 import sqlite3
+import tempfile
 import time
+import urllib.parse
 from pathlib import Path
 
 from .extractors import BuiltinCoreProvider
@@ -263,6 +266,49 @@ def _relink_and_rank(
     return edge_count, ranks
 
 
+def _is_readonly_error(exc: BaseException) -> bool:
+    if isinstance(exc, OSError):
+        return exc.errno in (errno.EROFS, errno.EACCES, errno.EPERM)
+    if isinstance(exc, sqlite3.OperationalError):
+        msg = str(exc).lower()
+        return "readonly" in msg or "read-only" in msg or "unable to open database file" in msg
+    return False
+
+
+def _open_readonly_existing(target_db: Path, scope: ScopeInfo, t0: float) -> tuple[sqlite3.Connection, ScopeInfo, dict[str, int]]:
+    uri = f"file:{urllib.parse.quote(str(target_db))}?mode=ro&immutable=1"
+    conn = sqlite3.connect(uri, uri=True, timeout=5.0)
+    def _meta_int(key: str) -> int:
+        row = conn.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return int(row[0]) if row and str(row[0]).isdigit() else 0
+    counts = {
+        "tracked_total": _meta_int("tracked_total"),
+        "indexed_files": _meta_int("indexed_files"),
+        "updated": 0,
+        "cached": _meta_int("indexed_files"),
+        "edges": conn.execute("SELECT COUNT(*) FROM edges").fetchone()[0],
+        "dirty": _meta_int("dirty_count"),
+        "untracked": _meta_int("untracked_count"),
+        "parse_errors": _meta_int("parse_error_count"),
+        "virtual_blobs": _meta_int("virtual_blob_count"),
+        "ms": round((time.monotonic() - t0) * 1000),
+        "readonly": 1,
+    }
+    return conn, scope, counts
+
+
+def _open_writable_checkout_db(target_db: Path) -> sqlite3.Connection:
+    target_db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(target_db), timeout=5.0)
+    conn.execute("PRAGMA busy_timeout=5000")
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+    except sqlite3.OperationalError:
+        conn.execute("PRAGMA journal_mode=DELETE")
+    _init_checkout_db(conn)
+    return conn
+
+
 def sync_graph(
     repo_arg: Path,
     *,
@@ -275,14 +321,15 @@ def sync_graph(
     prov = provider or BuiltinCoreProvider()
     scope = resolve_scope(repo_arg)
     target_db = db_path.resolve() if db_path is not None else (scope.repo_root / DEFAULT_DB_REL).resolve()
-    target_db.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(target_db), timeout=5.0)
-    conn.execute("PRAGMA busy_timeout=5000")
     try:
-        conn.execute("PRAGMA journal_mode=WAL")
-    except sqlite3.OperationalError:
-        conn.execute("PRAGMA journal_mode=DELETE")
-    _init_checkout_db(conn)
+        conn = _open_writable_checkout_db(target_db)
+    except (OSError, sqlite3.OperationalError) as exc:
+        if not _is_readonly_error(exc):
+            raise
+        if target_db.is_file():
+            return _open_readonly_existing(target_db, scope, t0)
+        fallback_db = Path(tempfile.gettempdir()) / "ae-graph" / f"{scope.repo_root.name}.sqlite"
+        conn = _open_writable_checkout_db(fallback_db)
 
     entries, dirty_count, untr_count = enumerate_files(scope)
     cur_sig = f"{prov.provider_id}:{prov.version}"

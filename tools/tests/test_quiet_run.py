@@ -1,19 +1,20 @@
+import errno
 import hashlib
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import unittest
-
+from pathlib import Path
+from unittest import mock
 
 QUIET_RUN = Path(__file__).resolve().parents[1] / "quiet-run"
 QUIET_RUN_PY = Path(__file__).resolve().parents[1] / "quiet_run.py"
 TOOLS_DIR = Path(__file__).resolve().parents[1]
 if str(TOOLS_DIR) not in sys.path:
     sys.path.insert(0, str(TOOLS_DIR))
-import quiet_run  # noqa: E402
+import quiet_run
 
 
 class QuietRunTests(unittest.TestCase):
@@ -99,6 +100,26 @@ class QuietRunTests(unittest.TestCase):
             self.assertEqual(row["kind"], "tool_defect")
             self.assertEqual(row["tool"], "quiet-run")
             self.assertEqual(row["symptom"], "missing-output")
+
+    def test_readonly_log_dir_falls_back_to_tempdir(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ro_dir = Path(tmp) / "readonly-logs"
+            orig_mkdir = Path.mkdir
+            called_fallback = []
+
+            def fake_mkdir(self, mode=0o777, parents=False, exist_ok=False):
+                if str(self).startswith(str(ro_dir)):
+                    raise OSError(errno.EROFS, "Read-only file system")
+                called_fallback.append(str(self))
+                return orig_mkdir(self, mode=mode, parents=parents, exist_ok=exist_ok)
+
+            with (
+                mock.patch.dict(os.environ, {"QUIET_RUN_LOG_DIR": str(ro_dir)}),
+                mock.patch.object(Path, "mkdir", fake_mkdir),
+            ):
+                code = quiet_run.main(["--", sys.executable, "-c", "print('fallback-ok')"])
+            self.assertEqual(code, 0)
+            self.assertTrue(any("quiet-run-logs" in p for p in called_fallback))
 
 
 if __name__ == "__main__":

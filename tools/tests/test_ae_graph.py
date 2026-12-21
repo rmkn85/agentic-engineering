@@ -441,6 +441,40 @@ class AeGraphTests(unittest.TestCase):
         inc_rows = [json.loads(ln) for ln in (self.root / ".agent-cache" / "hook-incidents.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertTrue(any(r.get("kind") == "tool_defect" and r.get("tool") == "ae-graph" for r in inc_rows))
 
+    def test_sync_graph_readonly_fallback_existing_and_tempdir(self):
+        import errno
+        from unittest import mock
+
+        from ae_graph import store
+
+        self.write("sample.py", "def alpha():\n    return 1\n")
+        conn0, _, counts0 = store.sync_graph(self.root)
+        conn0.close()
+        self.assertGreaterEqual(counts0["indexed_files"], 1)
+
+        existing_db = self.root / store.DEFAULT_DB_REL
+        self.assertTrue(existing_db.is_file())
+        with mock.patch.object(store, "_open_writable_checkout_db", side_effect=OSError(errno.EROFS, "Read-only")):
+            conn_ro, _, counts_ro = store.sync_graph(self.root, db_path=existing_db)
+            try:
+                self.assertEqual(counts_ro.get("readonly"), 1)
+                self.assertEqual(counts_ro["indexed_files"], counts0["indexed_files"])
+            finally:
+                conn_ro.close()
+
+        missing_ro = self.root / "ro_sub" / "missing.sqlite"
+        orig_open = store._open_writable_checkout_db
+        def fail_primary(path):
+            if path == missing_ro.resolve():
+                raise OSError(errno.EROFS, "Read-only")
+            return orig_open(path)
+        with mock.patch.object(store, "_open_writable_checkout_db", side_effect=fail_primary):
+            conn_fb, _, counts_fb = store.sync_graph(self.root, db_path=missing_ro)
+            try:
+                self.assertGreaterEqual(counts_fb["indexed_files"], 1)
+            finally:
+                conn_fb.close()
+
 
 if __name__ == "__main__":
     unittest.main()

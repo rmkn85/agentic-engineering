@@ -11,6 +11,7 @@ import re
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -280,7 +281,14 @@ def main(argv: list[str] | None = None) -> int:
     base = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(cmd[0]).name)[:60]
     bundle_id = f"{stamp}-{base}-{os.getpid()}"
     bundle = log_dir / bundle_id
-    bundle.mkdir(parents=True, exist_ok=True)
+    try:
+        bundle.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        if exc.errno not in (errno.EROFS, errno.EACCES, errno.EPERM):
+            raise
+        log_dir = Path(tempfile.gettempdir()) / "quiet-run-logs"
+        bundle = log_dir / bundle_id
+        bundle.mkdir(parents=True, exist_ok=True)
     log_path = bundle / "full.log"
     excerpt = bundle / "failure-excerpt.log"
     manifest = bundle / "manifest.json"
