@@ -9,7 +9,9 @@ import threading
 import unittest
 from pathlib import Path
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
+
+_NO_PROXY_OPENER = build_opener(ProxyHandler({}))
 
 TOOL = Path(__file__).resolve().parents[1] / 'project_work.py'
 spec = importlib.util.spec_from_file_location('project_work', TOOL)
@@ -240,7 +242,7 @@ class ProjectWorkTests(unittest.TestCase):
         return 'http://127.0.0.1:' + str(server.server_port)
 
     def get(self, url):
-        with urlopen(url, timeout=5) as response:
+        with _NO_PROXY_OPENER.open(url, timeout=5) as response:
             return json.load(response)
 
     def test_http_filter_detail_poll_live_edit_and_read_only(self):
@@ -263,7 +265,7 @@ class ProjectWorkTests(unittest.TestCase):
         self.assertEqual(changed['total'], 1)
         self.assertEqual(self.get(base + '/api/overview?status=planned')['total'], 0)
         self.assertEqual(before_files, sorted(p.relative_to(self.workspace) for p in self.workspace.rglob('*')))
-        with urlopen(base, timeout=5) as response:
+        with _NO_PROXY_OPENER.open(base, timeout=5) as response:
             html = response.read().decode()
             self.assertIn('textContent', html)
             self.assertNotIn('innerHTML', html)
@@ -276,11 +278,11 @@ class ProjectWorkTests(unittest.TestCase):
             error.exception.close()
         for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
             with self.assertRaises(HTTPError) as error:
-                urlopen(Request(base + '/api/overview', data=b'{}', method=method), timeout=5)
+                _NO_PROXY_OPENER.open(Request(base + '/api/overview', data=b'{}', method=method), timeout=5)
             self.assertEqual(error.exception.code, 405)
             error.exception.close()
         with self.assertRaises(HTTPError) as error:
-            urlopen(Request(base, headers={'Host': 'foreign.example'}), timeout=5)
+            _NO_PROXY_OPENER.open(Request(base, headers={'Host': 'foreign.example'}), timeout=5)
         self.assertEqual(error.exception.code, 403)
         error.exception.close()
 

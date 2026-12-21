@@ -1,11 +1,11 @@
 """The skills are the product a consuming repository loads; keep them loadable, short and portable."""
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
@@ -92,7 +92,9 @@ class QuietRunUsageTests(unittest.TestCase):
             result = self.run_tool(root, "--", "--no-such-command-" + "x" * 300)
             self.assertEqual(result.returncode, 127, result.stderr)
             self.assertTrue(result.stdout.startswith("FAIL code=127"), result.stdout + result.stderr)
-            bundle = next(Path(root).iterdir())
+            bundles = [p for p in Path(root).iterdir() if p.is_dir()]
+            self.assertEqual(len(bundles), 1, bundles)
+            bundle = bundles[0]
             self.assertLess(len(bundle.name), 100)
             self.assertTrue((bundle / "manifest.json").is_file())
 

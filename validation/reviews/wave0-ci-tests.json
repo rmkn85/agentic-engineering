@@ -1,0 +1,24 @@
+{
+  "base": "7abc13fcd26a8246c79a9fce148279a120968c37",
+  "failure_evidence": "validation/reviews/wave0-ci-tests/evidence.md",
+  "files": {
+    ".github/workflows/external-practices.yml": "57f33054cc5fd50dd7caf8b17bfd446221c64ad38932163dad5d42aaaca4ab5c",
+    ".github/workflows/supply-chain.yml": "072152a7e180b1caf2a62f668217e8781311d269862347ea5abdd6981cd73b3a",
+    ".github/workflows/verify.yml": "b9deea4b972f88e3316dca225d164a0d837eff49dd6643dbb05959a87d5da7b6",
+    "Makefile": "b3cbaf9fc0ac567f1995c53a6ad2c5b83661cea83371214a3d4321865659d1d3"
+  },
+  "framing": "validation/reviews/wave0-ci-tests/frame.json",
+  "input_hashes": {
+    "failure_evidence": "918ea5adafc0fdd0476dae80c2e70198e18a05d12553d0a118971771ce8d18d2",
+    "framing": "ef9f1dc62a9333157fa20fa69ae93e50cf47e053f79e8570f84003fae6fa7cdc",
+    "request": "417c9d677365b54a99bedf35af162cb33e623b5584a7b6574034a9ec95a4719e"
+  },
+  "report": {
+    "path": "validation/reviews/wave0-ci-tests/report.md",
+    "sha256": "8679ef26df938849b4dbe9e069b7a44df5d5bdf57ed99985e2e2ee6dadc00068"
+  },
+  "request": "validation/reviews/wave0-ci-tests/request.md",
+  "schema": "methodology-review/v1",
+  "scope": "Independent cold-start review of Wave 0 (W0-M3) self-hosted CI runner migration across .github/workflows/{verify,supply-chain,external-practices}.yml and parallel bounded test execution via Makefile + tools/run_tests.py.",
+  "verdict": "accepted"
+}

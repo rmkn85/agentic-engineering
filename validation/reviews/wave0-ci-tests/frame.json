@@ -1,0 +1,28 @@
+{
+  "payload": {
+    "schema": 1,
+    "request_sha256": "417c9d677365b54a99bedf35af162cb33e623b5584a7b6574034a9ec95a4719e",
+    "failure_sha256": "918ea5adafc0fdd0476dae80c2e70198e18a05d12553d0a118971771ce8d18d2",
+    "frame": {
+      "criteria": [
+        {
+          "id": "self_hosted_ci_runners",
+          "requirement": "All CI workflows target only the self-hosted desktop runner pool with zero GitHub-hosted runners or VM-only hardening steps.",
+          "check": "Inspect .github/workflows/{verify,supply-chain,external-practices}.yml for [self-hosted, romik-desktop, general], SHA-pinned actions/checkout, checksum-verified zizmor, and zero ubuntu-*/macos-*/windows-*/harden-runner references."
+        },
+        {
+          "id": "bounded_parallel_tests",
+          "requirement": "Replace slow sequential test execution in Makefile check without skipping tests, dropping modules, or leaking temporary directories.",
+          "check": "Run tools/run_tests.py via make check-quiet and compare executed test count against unittest discover (721 tests across 62 modules) under 60 s with zero leftover temp directories."
+        },
+        {
+          "id": "baseline_failures_and_budget",
+          "requirement": "Fix all five pre-existing test failures without weakening assertions and keep guidance-budget and repository hygiene clean.",
+          "check": "Confirm make check-quiet, make guidance-delta, make audit-self, and make hygiene pass cleanly."
+        }
+      ],
+      "discrepancies": []
+    }
+  },
+  "sha256": "f51af229a1ff9a63c42f08ab80e3e4356499e1a787a5b20d1a8500b6b34d1c02"
+}

@@ -3,7 +3,7 @@
 help:
 	@printf '%s\n' 'Read AGENTS.md for scope and privacy.' 'make check: offline contributor regressions and native control integration; Python 3.12+ and Git.' 'make finish-check: refuse to finish while .agent/goal.json is unmet.' 'make findings: fail while any review finding in validation/findings.jsonl is open.' 'make prove: disable each rule in validation/mutations in a disposable copy and require its tests to fail.' 'make hygiene: fail on merged-but-kept branches, worktrees over a day old or more than three, dated plan/handoff trees or tracked scratch.' 'make audit-self: fail when the change since BASE is a records loop or mostly records/process by added lines.' 'make guidance-delta: fail when runtime prose grows since BASE (default origin/main) without a mechanism.' 'make control-trial: exercise outcome, runtime, recovery and evaluation command routes.' 'make contributor-trial: run make check from cold/stale disposable clones of committed HEAD.' 'make external-report: show instrumented external-practice use in this checkout.' 'make external-smoke: network-enabled pinned-upstream fixture; installs into a private cache.'
 check:
-	@python3 -m unittest discover -s tools/tests -v
+	@python3 tools/run_tests.py
 	@python3 tools/check-outcome-controls.py
 	@python3 tools/check_guidance_budget.py
 	@python3 tools/check_findings.py --integration
