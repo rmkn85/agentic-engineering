@@ -86,7 +86,7 @@ class NativeTrialTests(unittest.TestCase):
         with mock.patch.object(trial, 'preflight', return_value=check) as preflight, \
              mock.patch.object(trial.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as launch:
             self.assertEqual(trial.run(self.audit)['status'], 'completed')
-        preflight.assert_called_once_with(self.repo, 'codex', None, 'outer-codex-sandbox')
+        preflight.assert_called_once_with(self.repo, 'codex', None, 'outer-codex-sandbox', model=None, effort=None)
         args = launch.call_args.args[0]
         self.assertEqual(args[args.index('--sandbox') + 1], 'danger-full-access')
         self.assertFalse(any('bypass' in arg for arg in args))
@@ -214,7 +214,8 @@ class NativeTrialTests(unittest.TestCase):
             self.assertEqual(args[:3], ['codex', 'exec', '--json'])
             self.assertNotIn('--sandbox', args)
             self.assertIn('--ephemeral', args)
-            self.assertIn('model_reasoning_effort="medium"', args)
+            self.assertNotIn('-m', args)
+            self.assertFalse(any('model_reasoning_effort' in a for a in args))
             self.assertFalse(any(a.startswith('--ignore') or 'bypass' in a for a in args))
             kwargs['stdout'].write(json.dumps({'type':'turn.completed','usage':{'input_tokens':12,'output_tokens':3}})+'\n')
             return subprocess.CompletedProcess(args, 0)
@@ -462,5 +463,42 @@ class NativeTrialTests(unittest.TestCase):
             trial.prepare(self.source,self.ref,FIXTURE,'workflow-false-completion',self.repo,self.audit,'other','p',FIXTURE,self.ref,self.ref)
         with self.assertRaisesRegex(ValueError, 'outside'):
             trial.prepare(self.source,self.ref,FIXTURE,'workflow-false-completion',self.repo,self.audit,'baseline','p',self.repo/'eval.py',self.ref,self.ref)
+
+    def test_no_hardcoded_model_and_explicit_selection_forwarded(self):
+        self.assertFalse(hasattr(trial, 'MODEL'))
+        self.assertFalse(hasattr(trial, 'EFFORT'))
+        spec = trial.prepare(
+            self.source, self.ref, FIXTURE, 'workflow-false-completion', self.repo, self.audit,
+            'baseline', 'pair-1', FIXTURE, self.ref, self.ref,
+            model='chosen-model', effort='low',
+        )
+        self.assertEqual(spec['model'], 'chosen-model')
+        self.assertEqual(spec['effort'], 'low')
+        preflight = {'cli_available': True, 'required_cli_flags': True, 'ephemeral_supported': True,
+                     'authenticated': True, 'cached_model_available': True, 'hook_config_present': False,
+                     'host_controls': trial.host_controls()}
+        def fake_run(args, **kwargs):
+            self.assertEqual(args[args.index('-m') + 1], 'chosen-model')
+            self.assertIn('model_reasoning_effort="low"', args)
+            kwargs['stdout'].write(json.dumps({'type': 'turn.completed', 'usage': {'input_tokens': 1, 'output_tokens': 1}}) + '\n')
+            return subprocess.CompletedProcess(args, 0)
+        with mock.patch.object(trial, 'preflight', return_value=preflight) as mock_preflight, \
+             mock.patch.object(trial.subprocess, 'run', side_effect=fake_run):
+            result = trial.run(self.audit)
+        self.assertEqual(result['status'], 'completed')
+        mock_preflight.assert_called_once_with(self.repo, 'codex', None, 'native', model='chosen-model', effort='low')
+        smoke_audit = self.base / 'smoke-explicit'
+        def fake_smoke(args, **kwargs):
+            self.assertEqual(args[args.index('-m') + 1], 'chosen-model-2')
+            self.assertIn('model_reasoning_effort="high"', args)
+            kwargs['stdout'].write(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'NATIVE_PREFLIGHT_OK'}}) + '\n')
+            return subprocess.CompletedProcess(args, 0)
+        with mock.patch.object(trial, 'preflight', return_value={'hook_config_present': False, 'native_hook_trust': 'unknown'}), \
+             mock.patch.object(trial.subprocess, 'run', side_effect=fake_smoke):
+            smoke_result = trial.smoke(self.source, smoke_audit, model='chosen-model-2', effort='high')
+        self.assertTrue(smoke_result['model_request_feasible'])
+        invocation = json.loads((smoke_audit / 'invocation.json').read_text())
+        self.assertEqual(invocation['model'], 'chosen-model-2')
+        self.assertEqual(invocation['effort'], 'high')
 
 if __name__ == '__main__': unittest.main()

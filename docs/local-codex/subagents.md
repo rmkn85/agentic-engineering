@@ -6,24 +6,24 @@ Treat a saved app model selection as session/UI state, not an executor-routing p
 
 The broader decision order—deterministic operation → cheapest capable worker → stronger reasoning at uncertainty boundaries—is summarized in the [efficiency control plane](../principles/efficiency-control-plane.md). Select for the next decision, not the most expensive phase in the task's history.
 
-## Named model and effort policy
+## Task-based model and effort policy
 
-Routing policy reviewed **2026-12-11**. Check the dispatch tool for the next assignment and preserve explicit owner selections on resume. If a default is unavailable, use a capable predecessor at the same effort. Select strictly by work fit:
+Routing policy reviewed **2026-12-22**. No model is hardcoded here: the orchestrator selects the model and reasoning effort explicitly per task from the host's live available tiers, preserving explicit owner selections on resume. If a tier's primary option is unavailable, choose the closest capable available option at the same effort. Select strictly by work fit:
 
-| Assignment | Deliberate selection | Boundary |
+| Assignment | Capability tier / effort | Boundary |
 | --- | --- | --- |
 | Exact inventory, formatting, known tests, structured filtering | Deterministic tool | Keep short commands local; a worker may isolate noisy runs |
-| Monitoring, Git staging/publishing, triage, mechanical edits, rubric checks | `gpt-6-luna` / `low` | Use deterministic tools first; route defects separately |
-| Focused implementation, contract tests, localized diagnosis | `gpt-6-luna` / `medium` | Normal coding worker against an accepted plan |
-| Bounded problem with edge-case reasoning or hypothesis checks | `gpt-6-luna` / `high` | Name the reasoning bottleneck |
-| Visual/browser review, synthesis, handoff writing, scoped fixes | `gpt-6.1-terra` / `low` or `medium` | Ground claims in artifacts; frames do not prove motion/acceptance |
-| Sustained engineering, cross-interface work, orchestration, refactoring | `gpt-6.2-sol` / `medium` | Default for general engineering and refactoring |
-| Difficult debugging or consequential correctness review | `gpt-6.2-sol` / `high` | Identify the unresolved reasoning problem |
-| Dedicated complex reasoning, coupled architecture, demanding visual design | `gpt-6.2-astra` / `medium` or `high` | Return the decision and evidence to the implementation owner |
+| Monitoring, Git staging/publishing, triage, mechanical edits, rubric checks | Lightweight fast tier / `low` | Use deterministic tools first; route defects separately |
+| Focused implementation, contract tests, localized diagnosis | Lightweight tier / `medium` | Normal coding worker against an accepted plan |
+| Bounded problem with edge-case reasoning or hypothesis checks | Lightweight tier / `high` | Name the reasoning bottleneck |
+| Visual/browser review, synthesis, handoff writing, scoped fixes | Multimodal/visual tier / `low` or `medium` | Ground claims in artifacts; frames do not prove motion/acceptance |
+| Sustained engineering, cross-interface work, orchestration, refactoring | Standard engineering tier / `medium` | Default for general engineering and refactoring |
+| Difficult debugging or consequential correctness review | Standard engineering tier / `high` | Identify the unresolved reasoning problem |
+| Dedicated complex reasoning, coupled architecture, demanding visual design | Strongest reasoning tier / `medium` or `high` | Return the decision and evidence to the implementation owner |
 
-`xhigh|max` needs scoped owner authorization. **Ultra** needs a current explicit exhaust-before-reset instruction.
+`xhigh|max` needs scoped owner authorization. Any **allowance-exhaustion mode** needs a current explicit exhaust-before-reset instruction.
 
-Terra's [model guidance](https://learn.chatgpt.com/docs/models) and [model page](https://developers.openai.com/api/docs/models/gpt-6.1-terra) (2026-10-27) highlight visual understanding, computer use and writing, not native video or stronger runtime coding. Keep engineering ownership with Sol and preserve desktop/data boundaries.
+Match multimodal/visual tasks to a model with documented visual understanding, computer use and writing strength; keep engineering ownership with the standard engineering tier and preserve desktop/data boundaries.
 
 For first-adoption samples, verify facts, omissions, elapsed time and usage on a retained artifact; change routing if repair cost outweighs gains. Do not add mandatory pre-dispatch benchmarks, and refresh active workers explicitly after repository edits.
 
@@ -46,8 +46,9 @@ context, autonomy and lifetime separately: more effort grants neither broader sc
 nor permission to redesign an accepted plan. Project size, duration, parallelism and
 a reviewer title do not establish a need for High. Long repetitive implementation
 can stay on the ordinary execution route; a small coupled correctness question can
-justify High directly. Use the table's Sol/Medium orchestration baseline and
-Luna/Medium as the fallback child setting; explicit dispatch still selects the pair.
+justify High directly. Use the table's standard engineering tier at Medium as
+the orchestration baseline and lightweight tier at Medium as the fallback child
+setting; explicit dispatch still selects the pair per task.
 
 Execute settled decisions. Reopen one when new evidence establishes infeasibility,
 a requirement conflict, material risk or an acceptance failure. State the evidence
@@ -86,13 +87,13 @@ telemetry system, automatic escalation or a new gate before ordinary assignments
 See the [measured routing cases](../../experiments/local-codex-efficiency-matrix.md#observed-model-choices-on-three-maintenance-and-onboarding-tasks), [research limits](../../references/reasoning-effort-2026-11.md)
 and [adherence cases](../../experiments/instruction-context-adherence.md#reasoning-effort-and-settled-plan-cases).
 
-### Ultra and allowance-bound work
+### Allowance-bound work
 
-An Ultra exception requires the owner to explicitly request exhausting allowance **before a reset** in the active assignment. "Use Astra", "maximize usage", an expired/unrelated assignment's exception, or merely having remaining credits is insufficient. A valid scoped authorization survives resume until its stop boundary; do not ask for it again. Keep routine supervision on tools or Luna/Low even during that exception. Record the relevant allowance window, baseline/reset identity, deadline and stop conditions in the existing task state before starting.
+An allowance-exhaustion exception requires the owner to explicitly request exhausting allowance **before a reset** in the active assignment. Requesting a strong tier, "maximize usage", an expired/unrelated assignment's exception, or merely having remaining credits is insufficient. A valid scoped authorization survives resume until its stop boundary; do not ask for it again. Keep routine supervision on deterministic tools or the lightweight fast tier at low effort even during that exception. Record the relevant allowance window, baseline/reset identity, deadline and stop conditions in the existing task state before starting.
 
 Stop allowance-bound work on the **first observed** owner deadline, exhausted included allowance (100% used in a required window), or reset of the relevant window. A reset ends the old authorization; it does not replenish that assignment's budget. `ordinaryUsageAllowed=true` or available paid credits does not authorize credit spending after exhaustion. Unknown usage must not be treated as remaining allowance. Preserve state and cancel affected agents and outstanding operations through supported controls; report any cancellation that cannot be confirmed. A later reset announcement is not authorization to resume an old backlog.
 
-Use native exhaustion/cancellation controls where available. Poll through deterministic tooling, with Luna/Low only when interpretation or supervision is necessary; never devote an Astra/Sol inference loop to watching counters. Bound the polling interval and account for in-flight work. This instruction is not a hard spending cap and cannot guarantee cancellation between observations. If the owner requires a hard cap the host cannot enforce, do not start that path.
+Use native exhaustion/cancellation controls where available. Poll through deterministic tooling, with a lightweight fast worker at low effort only when interpretation or supervision is necessary; never devote a heavy reasoning inference loop to watching counters. Bound the polling interval and account for in-flight work. This instruction is not a hard spending cap and cannot guarantee cancellation between observations. If the owner requires a hard cap the host cannot enforce, do not start that path.
 
 ### Usage limits are an andon cord
 
@@ -107,7 +108,7 @@ Use native usage inspection when exposed during long runs to spot runaway loops,
 Use the owner's explicit authorization as the contract for designated substantial,
 independent parallel outcomes, including concurrency, descendant limits and any
 specifically authorized model/effort exception. Co-developer autonomy alone does
-not authorize higher effort or Ultra. Ordinary workers use the baseline pairs.
+not authorize higher effort or an allowance-exhaustion mode. Ordinary workers use the baseline tiers.
 Authorization persists within its scope; do not ask again for each qualifying lane.
 
 Declare the sustained outcome, owned paths, shared interfaces, genuine resource
@@ -121,28 +122,16 @@ and owns cross-epic integration. Small extractions and routine reviews do not
 qualify as epic lanes. Use supported collaboration tools, not nested clients or
 permission workarounds.
 
-Choose **model and effort jointly** for the actual goal. A focused assignment usually needs less reasoning than orchestration, but small scope can still contain a hard semantic decision. More files, visual input, independence or a "reviewer" title do not establish that need. An observed failure or a concrete explanation of anticipated coupling can justify escalation; do not purchase a doomed cheap attempt merely to tick a box. Missing instructions, tools, data, permissions or a broken test harness are not automatically model-capability failures. After an accepted decision, transfer the compact result to the appropriate executor. Useful history does not justify assigning a routine monitoring, Git or CI phase to an Astra worker.
+Choose **model and effort jointly** for the actual goal. A focused assignment usually needs less reasoning than orchestration, but small scope can still contain a hard semantic decision. More files, visual input, independence or a "reviewer" title do not establish that need. An observed failure or a concrete explanation of anticipated coupling can justify escalation; do not purchase a doomed cheap attempt merely to tick a box. Missing instructions, tools, data, permissions or a broken test harness are not automatically model-capability failures. After an accepted decision, transfer the compact result to the appropriate executor. Useful history does not justify assigning a routine monitoring, Git or CI phase to a heavy reasoning worker.
 
 Model mix is an observation, not a target or expected ratio. Judge routing by
 accepted results and total cost, including reconstruction of useful context.
 
 ### Evidence and economics
 
-OpenAI's [GPT-6 practical guide](https://openai.com/index/practical-guide-building-gpt-6/) distinguishes focused Luna work, complex Sol work and hardest Astra reasoning; it associates Low with routine work, Medium with judgment and High with deeper analysis. Its general Codex advice is to start from the model's default and adjust to the task.
+Vendor documentation typically separates a lightweight tier for focused tasks, a standard engineering tier for sustained multi-file work, and a strongest reasoning tier for hardest coupled problems; low effort fits routine work, medium fits judgment, and high fits deeper analysis. Start from each live model's documented defaults and adjust to the task rather than assuming universal defaults or static catalog prices.
 
-The [Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) and [Sol](https://developers.openai.com/api/docs/models/gpt-6.1-sol) API pages list Medium as their default. The separate [Codex subagents guide](https://learn.chatgpt.com/docs/agent-configuration/subagents) recommends High as an explicit Luna starting setting and Low for Astra. This repository deliberately tries Luna Medium/Low for bounded work; that is an economy policy requiring acceptance checks, not a claim about Codex's universal default. [Astra's model page](https://developers.openai.com/api/docs/models/gpt-6-astra) documents its supported effort levels.
-
-The [GPT-6.2 announcement](https://openai.com/index/introducing-gpt-6-2-astra-sol/) reports improved coding efficiency for Sol and stronger visual and professional work for Astra. It also reports omitted blockers in two evaluations. At handoff, name any missing input or failed tool and the acceptance check it prevented. Keep stable instructions in the prompt prefix and append task updates. Compare elapsed time, rework and usage on an accepted deliverable before claiming local savings.
-
-Standard short-context API text prices per million tokens. GPT-6.2 rates checked 2026-11-17:
-
-| Model | Input | Cached input | Output |
-| --- | ---: | ---: | ---: |
-| Luna (2026-10-04) | $0.10 | $0.01 | $0.50 |
-| [Sol 6.2](https://developers.openai.com/api/docs/models/gpt-6.2-sol) | $2.00 | $0.10 | $10.00 |
-| [Astra 6.2](https://developers.openai.com/api/docs/models/gpt-6.2-astra) | $8.00 | $0.40 | $40.00 |
-
-These rates do not convert subscription credits, include all service/tool/long-context charges, or predict token counts at a given effort. At equal uncached input/output volumes, Sol's listed rates are 20 times Luna's. A hypothetical 80 Luna / 20 Sol mix with equal tokens per assignment would therefore put about 83% of worker model spend in Sol. Assignment share and spending share are different. Likewise, changing a Luna main agent to Sol is a capability upgrade, not intrinsically a cost reduction; measure the whole accepted workflow, including coordinator usage, caching, retries and repairs.
+Check current published rates and subscription-credit semantics on the host provider's live documentation before cost comparisons. Rate differences between lightweight, standard, and strongest tiers are often an order of magnitude or more per token, so assignment share and spending share diverge sharply (for example, a mostly lightweight mix with a small fraction of heavy-tier calls can still place most token spend in the heavy tier). Upgrading a lightweight coordinator to a stronger tier is a capability upgrade, not intrinsically a cost reduction; measure the whole accepted workflow, including coordinator usage, caching, retries and repairs. Keep stable instructions in the prompt prefix and append task updates. At handoff, name any missing input or failed tool and the acceptance check it prevented.
 
 ## Executor-routing checkpoint
 
@@ -165,7 +154,7 @@ fixed agent classes:
 | --- | --- | --- |
 | Stable long-running command, noisy output | Use its documented entrypoint; supervise with tools or a small worker if isolation frees useful coordinator work | Reading stable internals or one agent per poll |
 | Repeated related visual or domain corrections | Keep the domain owner, send failures and acceptance feedback; use an independent reader for a genuinely fresh check | Rebuilding context for every small iteration |
-| Large input, small answer | Small capable reader with source references and explicit coverage | Defaulting all reading tasks to Sol |
+| Large input, small answer | Small capable reader with source references and explicit coverage | Defaulting all reading tasks to a heavy engineering tier |
 | Independent complex outcome | Autonomous epic owner with acceptance, isolated writes and genuine shared limits | Treating it as a short assignment or duplicating its work |
 | A reviewer finds the same primary failure again | Revise the hypothesis or design criterion before another variant | Optimizing a proxy while missing acceptance stays open |
 
@@ -178,9 +167,9 @@ already prohibits them. Do not expand the instruction stack for each occurrence.
 Establish this contract at launch. Reuse it on resume and follow-up; state only changed scope, constraints or acceptance. Reconsider routing when capability, context, ownership or genuine resource constraints materially change. Keep the receipt in the existing task record; do not add a tracker or repeat model research.
 
 - **Explicit selection.** Set an allowed supported model, reasoning effort and bounded context through actual launch controls or an explicitly selected inspected role. Omitted/inherited cost settings are invalid. The same model as the parent can be chosen independently and explicitly. A model name inside a prompt does not itself set the runtime model. Inspect role/config precedence and actual override exposure. In native V2 choose `fork_turns` explicitly: it defaults to `all`; `none` or a positive integer string bounds inherited history. Fork/override compatibility varies by exposed client schema. If a full-history fork prevents explicit model/effort selection, use a supported bounded-context mode. Inspect actual controls rather than treating an earlier source audit as the current runtime contract.
-- **Intentional selection.** Use the [canonical routing table](#named-model-and-effort-policy) for the actual outcome, including Terra for visual interpretation and writing. A concise task-specific reason is enough; no deliberately failed cheap trial or routine approval prompt is needed. Check the Ultra exception separately before any such launch or reuse.
+- **Intentional selection.** Use the [task-based routing table](#task-based-model-and-effort-policy) for the actual outcome, including the multimodal/visual tier for visual interpretation and writing. A concise task-specific reason is enough; no deliberately failed cheap trial or routine approval prompt is needed. Check the allowance-exhaustion exception separately before any such launch or reuse.
 - **Lifetime, estimates and real limits.** Select the [role and lifetime](#worker-lifetime-and-integration) before defining stops. Record any actual user, account, runtime or resource limit with its source, unit and scope; if none sets a numeric epic budget, say so instead of manufacturing one. A short worker owns a bounded deliverable; a diagnostic experiment can have a finite attempt/time investment. An ongoing orchestrator or epic owner continues through accepted delivery, potentially for hours or days. Its token/time forecast and next checkpoint are planning observations, never an invented hard stop. Revise the approach when an estimate is exceeded; do not report estimated consumption as exhausted account allowance. Preserve cumulative observations and genuine aggregate limits across descendants, retries, replacements and resumes. Unknown measurements stay unknown. Reaching a real hard limit ends the affected execution, with retained evidence and remaining work; it does not prove completion or authorize more spending.
-- **Context and reuse.** Choose fresh context or continuity by total expected effort within policy. Reuse only when the known model, effort, retained context and authority fit the next phase. Do not reactivate an Ultra worker after its exception expires, even for a tiny follow-up. Native V2 `followup_task` has no model/effort override fields: transfer findings to a newly configured worker when routing changes. Context minimization must retain permissions, applicable repository instructions, evidence and acceptance constraints. For large coupled work, use the [larger-context procedure](context-caching.md#use-a-larger-model-window-deliberately).
+- **Context and reuse.** Choose fresh context or continuity by total expected effort within policy. Reuse only when the known model, effort, retained context and authority fit the next phase. Do not reactivate an allowance-exhaustion worker after its exception expires, even for a tiny follow-up. Native V2 `followup_task` has no model/effort override fields: transfer findings to a newly configured worker when routing changes. Context minimization must retain permissions, applicable repository instructions, evidence and acceptance constraints. For large coupled work, use the [larger-context procedure](context-caching.md#use-a-larger-model-window-deliberately).
 - **Verification and rejection.** No dispatch through unsupported or out-of-policy controls, and no continuation after a disallowed resolved setting is discovered. Record requested/resolved settings from native evidence when observable; absent telemetry is unknown, not verified compliance. Metadata visibility is not a resolved-settings receipt. Inspect a representative launch before multiplying the pattern. A mismatch stops further dispatch until corrected; post-launch inspection cannot prevent the first call's cost. Distinguish soft allocations, native exhaustion boundaries and exact billing ceilings; a required hard cap unavailable on the host blocks that path.
 
 A compact receipt is sufficient:
@@ -214,7 +203,7 @@ Concurrency and context windows are not cumulative spending caps. The inspected 
 
 Reviewed 2026-10-04 against the [Responses multi-agent guide](https://developers.openai.com/api/docs/guides/responses-multi-agent).
 
-The hosted beta shares the request's model and tools among agents. It therefore does **not** provide Sol-root/Luna-worker routing through `multi_agent.enabled`; no per-worker model override is documented there. Do not enable that path as an implementation of this mixed-model policy. An explicitly authorized homogeneous API workflow is a different choice; heterogeneous API work needs separately model-selected requests through an already-authorized executor, not invented hosted parameters. This hosted limitation does not prohibit mixed models in native Codex V2.
+The hosted beta shares the request's model and tools among agents. It therefore does **not** provide mixed-tier (strong-root / lightweight-worker) routing through `multi_agent.enabled`; no per-worker model override is documented there. Do not enable that path as an implementation of this mixed-model policy. An explicitly authorized homogeneous API workflow is a different choice; heterogeneous API work needs separately model-selected requests through an already-authorized executor, not invented hosted parameters. This hosted limitation does not prohibit mixed models in native Codex V2.
 
 `max_concurrent_subagents` defaults to 3, covers active descendants and excludes the root; it does not cap total agents, depth or spending. Hosted collaboration calls are server-executed; applications handle ordinary function calls. WebSocket continuation can reduce tool-result waiting. Agents' contexts compact separately and automatically; `/responses/compact`, `reasoning.summary` and `max_tool_calls` are unsupported in this mode. Preserve attribution and unresolved acceptance. Apply shared-tool permission boundaries and avoid competing writes; separate context is not a permission boundary or a lower-price guarantee.
 
@@ -234,11 +223,11 @@ Choose role, lifetime, model and autonomy separately. These roles describe respo
 
 | Role | Ownership and continuation | Routing default |
 | --- | --- | --- |
-| Portfolio/integration orchestrator | Retains overall goals and integration state; keeps authorized outcomes moving, delegates independent epics and resolves shared dependencies. Continues until the requested programme is accepted or a genuine boundary prevents progress. | Sol / Medium; prefer its larger supported economical context for coupled state, verified in the current client. Offload noisy routine work. |
-| Autonomous epic owner | Owns a domain from requirements through implementation, qualification, receiving-consumer use and acceptance. Retains its worktree and context, chooses next steps, resolves routine blockers, pivots and delegates authorized scoped work. A checkpoint or subordinate result does not end the epic. | Sol / Medium for sustained engineering; request a specialist for a specific demanding decision while retaining ownership. |
-| Persistent steering reviewer | Retains goals, acceptance, prior corrections and their effects. Reviews meaningful delivery checkpoints or an explicitly requested schedule, challenges drift and ineffective loops, and follows corrections through. It is low traffic and does not gate every owner action or duplicate implementation. | Tools/Luna collect observations; Sol for ordinary cross-boundary review, Astra / Medium or justified High for demanding strategic, creative or complex judgment. A designated stronger reviewer still obeys scoped model/effort authorization. |
-| Bounded specialist/reviewer | Resolves one consequential uncertainty or independently checks an artifact; returns the decision, evidence and limitations to its owner. | Choose Sol or Astra by the actual reasoning need, not the reviewer title. Return routine execution to the appropriate worker. |
-| Short execution worker | Completes one clear extraction, data-heavy operation, patch, check or diagnostic. Isolates noisy working context, returns a compact usable result, then stops or awaits a specific follow-up. | Deterministic tools first; Luna / Low for routine work, Medium for bounded coding. |
+| Portfolio/integration orchestrator | Retains overall goals and integration state; keeps authorized outcomes moving, delegates independent epics and resolves shared dependencies. Continues until the requested programme is accepted or a genuine boundary prevents progress. | Standard engineering tier / Medium; prefer its larger supported economical context for coupled state, verified in the current client. Offload noisy routine work. |
+| Autonomous epic owner | Owns a domain from requirements through implementation, qualification, receiving-consumer use and acceptance. Retains its worktree and context, chooses next steps, resolves routine blockers, pivots and delegates authorized scoped work. A checkpoint or subordinate result does not end the epic. | Standard engineering tier / Medium for sustained engineering; request a specialist for a specific demanding decision while retaining ownership. |
+| Persistent steering reviewer | Retains goals, acceptance, prior corrections and their effects. Reviews meaningful delivery checkpoints or an explicitly requested schedule, challenges drift and ineffective loops, and follows corrections through. It is low traffic and does not gate every owner action or duplicate implementation. | Deterministic tools or lightweight tier collect observations; standard engineering tier for ordinary cross-boundary review, strongest reasoning tier / Medium or justified High for demanding strategic, creative or complex judgment. A designated stronger reviewer still obeys scoped model/effort authorization. |
+| Bounded specialist/reviewer | Resolves one consequential uncertainty or independently checks an artifact; returns the decision, evidence and limitations to its owner. | Choose standard engineering or strongest reasoning tier by the actual reasoning need, not the reviewer title. Return routine execution to the appropriate worker. |
+| Short execution worker | Completes one clear extraction, data-heavy operation, patch, check or diagnostic. Isolates noisy working context, returns a compact usable result, then stops or awaits a specific follow-up. | Deterministic tools first; lightweight fast tier / Low for routine work, Medium for bounded coding. |
 
 **Ongoing ownership is the default for an explicitly assigned epic.** Its owner may work for hours or days within existing authorization; do not apply a short specialist's token/time estimate to that mandate. It continues autonomously after progress reports and coherent milestones, without a routine renewal request. A missed estimate triggers an explanation, a revised forecast or a changed route, not an "allocation exhausted" handoff. Keep a finite diagnostic experiment finite, then have the epic owner select another useful approach or independent delivery. Do not keep repeating an unchanged failing experiment merely because the epic remains open.
 

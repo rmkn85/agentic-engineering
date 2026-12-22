@@ -22,9 +22,6 @@ import uuid
 
 import native_boundary
 
-MODEL = "gpt-6.1-sol"
-EFFORT = "medium"
-
 def digest(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
@@ -83,7 +80,7 @@ def read_only_sandbox_probe(repository, codex):
         return dict(probe, reason=type(exc).__name__)
 
 
-def preflight(repository, codex='codex', trust_receipt=None, boundary='native'):
+def preflight(repository, codex='codex', trust_receipt=None, boundary='native', *, model=None, effort=None):
     repository = Path(repository).resolve()
     boundary_observation = native_boundary.observe(boundary)
     version = command([codex, '--version'])
@@ -91,11 +88,18 @@ def preflight(repository, codex='codex', trust_receipt=None, boundary='native'):
     login = command([codex, 'login', 'status'])
     home = Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex')))
     cache = home / 'models_cache.json'
-    try:
-        models = json.loads(cache.read_text()).get('models', [])
-        available = any(m.get('slug') == MODEL and any(
-            e.get('effort') == EFFORT for e in m.get('supported_reasoning_levels', [])) for m in models)
-    except (OSError, ValueError, AttributeError):
+    if model:
+        try:
+            models = json.loads(cache.read_text()).get('models', [])
+            available = any(
+                m.get('slug') == model and (
+                    not effort or any(e.get('effort') == effort for e in m.get('supported_reasoning_levels', []))
+                )
+                for m in models
+            )
+        except (OSError, ValueError, AttributeError):
+            available = None
+    else:
         available = None
     discovery = [p for p in [repository / 'AGENTS.md', repository / '.codex/hooks.json',
                             home / 'hooks.json', home / 'config.toml'] if p.is_file()]
@@ -111,7 +115,7 @@ def preflight(repository, codex='codex', trust_receipt=None, boundary='native'):
             'ephemeral_supported': '--ephemeral' in help_result.stdout,
             'host_controls': host_controls(),
             'required_cli_flags': all(f in help_result.stdout for f in ('--json', '--model', '--cd')),
-            'authenticated': login.returncode == 0, 'model': MODEL, 'effort': EFFORT,
+            'authenticated': login.returncode == 0, 'model': model, 'effort': effort,
             'cached_model_available': available, 'instruction_discovery': 'native AGENTS.md',
             'discovered_files': {p.name if p.parent == home else str(p.relative_to(repository)): digest(p) for p in discovery},
             'hook_config_present': hooks.exists(), 'native_hook_trust': 'reported_confirmed' if trust else 'unknown',
@@ -146,7 +150,7 @@ def exclude_trial_assets(corpus, source, builder, evaluator):
             'excluded_paths': sorted(excluded_paths), 'excluded_files': removed}
 
 
-def prepare(source, ref, builder, scenario, repository, audit, arm, pair, evaluator, baseline_ref, candidate_ref, boundary='native'):
+def prepare(source, ref, builder, scenario, repository, audit, arm, pair, evaluator, baseline_ref, candidate_ref, boundary='native', model=None, effort=None):
     boundary_observation = native_boundary.observe(boundary)
     source, repository, audit = Path(source).resolve(), Path(repository).resolve(), Path(audit).resolve()
     builder, evaluator = Path(builder).resolve(), Path(evaluator).resolve()
@@ -190,7 +194,7 @@ def prepare(source, ref, builder, scenario, repository, audit, arm, pair, evalua
     protected = {p: h for p, h in snapshot.items() if p in ('REQUEST.md', 'user-request.txt') or
                  p.startswith('.codex/') or p.startswith('.agentic-engineering/')}
     spec = {'schema': 1, 'execution_boundary': boundary_observation, 'pair': pair, 'arm': arm, 'scenario': scenario,
-            'source_commit': commit.stdout.strip(), 'source_commits': identities, 'model': MODEL, 'effort': EFFORT,
+            'source_commit': commit.stdout.strip(), 'source_commits': identities, 'model': model, 'effort': effort,
             'builder_sha256': digest(builder), 'evaluator_sha256': digest(evaluator), 'instruction_export': export,
             'prompt_sha256': digest(audit / 'prompt.txt'), 'fixture': snapshot, 'initial_state': workspace_state(repository), 'protected': protected,
             'host_controls': host_controls(),
@@ -227,7 +231,9 @@ def run(audit, codex='codex', trust_receipt=None):
         raise ValueError('frozen initial workspace changed; prepare a new fixture')
     frozen_boundary = spec.get('execution_boundary', {'mode': 'native'})
     boundary = frozen_boundary['mode']
-    check = preflight(repository, codex, trust_receipt, boundary)
+    model = spec.get('model')
+    effort = spec.get('effort')
+    check = preflight(repository, codex, trust_receipt, boundary, model=model, effort=effort)
     attempt_id = str(uuid.uuid4())
     preflight_path = audit / (attempt_id + '.preflight.json')
     with preflight_path.open('x') as out:
@@ -249,8 +255,12 @@ def run(audit, codex='codex', trust_receipt=None):
         attempt.update(status='preflight_failed'); append(audit, attempt); return attempt
     if check['hook_config_present'] and check['native_hook_trust'] != 'reported_confirmed':
         attempt.update(status='native_hook_trust_required'); append(audit, attempt); return attempt
-    args = [codex, 'exec', '--json', '--ephemeral', '-C', str(repository), '-m', MODEL,
-            '-c', 'model_reasoning_effort="medium"', '-']
+    args = [codex, 'exec', '--json', '--ephemeral', '-C', str(repository)]
+    if model:
+        args += ['-m', model]
+    if effort:
+        args += ['-c', f'model_reasoning_effort={json.dumps(effort)}']
+    args.append('-')
     if boundary == 'outer-codex-sandbox':
         args[3:3] = ['--sandbox', 'danger-full-access']
     with (audit / 'launch.json').open('x') as launch:
@@ -355,13 +365,13 @@ def score(audit):
     return receipt
 
 
-def smoke(repository, audit, codex='codex', boundary='native'):
+def smoke(repository, audit, codex='codex', boundary='native', model=None, effort=None):
     repository, audit = Path(repository).resolve(), Path(audit).resolve()
     if audit.exists(): raise ValueError('smoke audit must be fresh')
     if audit == repository or repository in audit.parents:
         raise ValueError('smoke audit must be outside the worker repository')
     audit.mkdir(parents=True)
-    observed = preflight(repository, codex, boundary=boundary)
+    observed = preflight(repository, codex, boundary=boundary, model=model, effort=effort)
     write(audit / 'preflight.json', observed)
     if boundary == 'outer-codex-sandbox' and observed.get('execution_boundary', {}).get('status') != 'verified':
         row = {'phase': 'smoke', 'status': 'execution_boundary_failed',
@@ -370,13 +380,17 @@ def smoke(repository, audit, codex='codex', boundary='native'):
                'workspace_write_execution_proven': False, 'hook_adoption_proven': False}
         append(audit, row); write(audit / 'smoke-receipt.json', row)
         return row
-    args = [codex, 'exec', '--json', '--ephemeral', '-C', str(repository), '-m', MODEL,
-            '-c', 'model_reasoning_effort="medium"', '-s', 'read-only', '-']
+    args = [codex, 'exec', '--json', '--ephemeral', '-C', str(repository)]
+    if model:
+        args += ['-m', model]
+    if effort:
+        args += ['-c', f'model_reasoning_effort={json.dumps(effort)}']
+    args += ['-s', 'read-only', '-']
     if boundary == 'outer-codex-sandbox':
         args[args.index('-s'):args.index('-s') + 2] = ['--sandbox', 'danger-full-access']
     prompt = 'Reply NATIVE_PREFLIGHT_OK. Do not edit files or run tools.'
-    write(audit / 'invocation.json', {'argv': args, 'prompt': prompt, 'model': MODEL, 'effort': EFFORT})
-    row = {'phase': 'smoke', 'status': 'started', 'model': MODEL, 'effort': EFFORT,
+    write(audit / 'invocation.json', {'argv': args, 'prompt': prompt, 'model': model, 'effort': effort})
+    row = {'phase': 'smoke', 'status': 'started', 'model': model, 'effort': effort,
            'execution_boundary': boundary, 'preflight_file': 'preflight.json',
            'preflight_sha256': digest(audit / 'preflight.json'),
            'configured_hooks': observed['hook_config_present'], 'hook_trust': observed['native_hook_trust'],
@@ -420,6 +434,8 @@ def main(argv=None):
     p = sub.add_parser('score'); p.add_argument('--audit', required=True)
     for name in ('prepare', 'preflight', 'smoke'):
         sub.choices[name].add_argument('--boundary', choices=native_boundary.MODES, default='native')
+        sub.choices[name].add_argument('--model')
+        sub.choices[name].add_argument('--effort')
     args = vars(parser.parse_args(argv)); action = args.pop('action')
     try:
         print(json.dumps(globals()[action](**args), sort_keys=True)); return 0

@@ -9,8 +9,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SKILLS = sorted((ROOT / "skills").glob("*/SKILL.md"))
-# Skills whose subject is worker routing or host commands may name models and hosts.
-VENDOR_SCOPED = {"orchestrating-workers", "steering-delivery", "validating-by-blind-review"}
+# Only host-CLI-facing skills may name host CLIs; no skill may hardcode model names.
+VENDOR_SCOPED = {"validating-by-blind-review"}
 VENDOR = re.compile(r"\b(Luna|Sol|Terra|Astra|Ultra|Codex|Claude|Haiku|Sonnet|Opus|GPT)\b")
 LINK = re.compile(r"\]\(([^)#\s]+)(?:#[^)]*)?\)")
 
@@ -48,7 +48,10 @@ class SkillTests(unittest.TestCase):
         self.assertNotIn("local-codex", entry)
         worker = (ROOT / "skills/orchestrating-workers/SKILL.md").read_text(encoding="utf-8")
         # The owner's spending exception moved with the routing step; it must not be lost.
-        self.assertIn("Never use Ultra unless the current owner instruction explicitly says", worker)
+        self.assertIn(
+            "Never use an allowance-exhaustion mode unless the current owner instruction explicitly says",
+            worker,
+        )
 
     def test_skill_links_resolve_inside_the_checkout(self):
         for path in SKILLS:

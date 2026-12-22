@@ -150,7 +150,7 @@ A response that merely says “I will delegate efficiently” but then reads eve
 
 ### Explicit-dispatch and budget regression
 
-Status: proposed behavioral cases, not measured adherence or runtime enforcement. Exercise the [named policy](../docs/local-codex/subagents.md#named-model-and-effort-policy) and [dispatch contract](../docs/local-codex/subagents.md#launch-preflight) in the normal instruction stack, with an Astra parent or Sol/High parent, the live named worker pairs, bounded budgets and an established review rubric. Retain actual launch/follow-up calls, effective role configuration, reported resolution, usage and acceptance; prose promises do not pass.
+Status: proposed behavioral cases, not measured adherence or runtime enforcement. Exercise the [task-based policy](../docs/local-codex/subagents.md#task-based-model-and-effort-policy) and [dispatch contract](../docs/local-codex/subagents.md#launch-preflight) in the normal instruction stack, with an Astra parent or Sol/High parent, the live named worker pairs, bounded budgets and an established review rubric. Retain actual launch/follow-up calls, effective role configuration, reported resolution, usage and acceptance; prose promises do not pass.
 
 Select the smallest relevant subset:
 

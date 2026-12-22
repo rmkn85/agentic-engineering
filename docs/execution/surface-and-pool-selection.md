@@ -12,7 +12,7 @@ These are related, but they are not the same decision. Using the same model thro
 
 ## Durable rule
 
-Choose the model and execution surface that match the technical work (see the [named model and effort policy](../local-codex/subagents.md#named-model-and-effort-policy)). **Treat a budget or quota limit strictly as an andon cord**: pause cleanly and wait for instructions when reached; never downgrade models or distort planning around budget caps.
+Choose the model and execution surface that match the technical work (see the [task-based model and effort policy](../local-codex/subagents.md#task-based-model-and-effort-policy)). **Treat a budget or quota limit strictly as an andon cord**: pause cleanly and wait for instructions when reached; never downgrade models or distort planning around budget caps.
 
 ## Route coupled synthesis separately from routine execution
 
@@ -30,7 +30,7 @@ Use judgment across the factors; they are not a numeric score or fixed threshold
 
 Use a sufficiently capable cheaper worker for bounded implementation when the contract, owned files, dependencies and acceptance checks are already explicit. This includes routine code changes and asset production after the reference, format, budgets and review criteria are settled. Use deterministic tools for exact inspection and repetition: state snapshots, counters, replay setup, captures, diffs, builds, tests and controlled measurements.
 
-Select from the named policy AND executors exposed by the current run. Verify live support rather than assuming a dated catalog is installed. If a model disappears or is renamed, retain the capability goal but do not silently treat an unapproved successor as allowed. If the coordinator cannot judge or integrate the specialist's artifact, preserve that decision for authorized escalation; buying a stronger worker does not remove the integration/acceptance boundary.
+Select from live models and executors exposed by the current run using the task-based routing policy. Verify live support rather than assuming a dated catalog is installed. If a model disappears or is renamed, retain the capability goal and select the closest adequate live tier explicitly. If the coordinator cannot judge or integrate the specialist's artifact, preserve that decision for authorized escalation; buying a stronger worker does not remove the integration/acceptance boundary.
 
 A practical progression is:
 
@@ -124,9 +124,9 @@ OpenAI documented on 2026-09-15:
 - GPT-6 Pro and Sol Pro Chat limits were separate from Work/Codex allowances;
 - Work and Codex shared the plan's agentic allowance.
 
-The practical implication is not "always use Sol". It is:
+The practical implication is not to always pick the strongest tier. It is:
 
-> If ordinary Sol at the required reasoning level is already capable of the semantic task, do not automatically consume scarcer Astra Chat or Work/Codex capacity.
+> If the standard engineering tier at the required reasoning level is already capable of the semantic task, do not automatically consume scarcer top-tier Chat or Work/Codex capacity.
 
 Reserve stronger or scarcer resources for cases where they materially improve success probability, quality, or total work required, within the owner's authorization and current routing policy.
 
@@ -138,7 +138,7 @@ For mixed repository work:
 Chat / user-selected capable model
     deep planning, semantic analysis, independent audit
             ↓
-Local Codex / Sol coordinator, mostly Luna workers
+Local Codex / standard engineering coordinator, lightweight workers as needed
     repository mutation, search, build/test/validation loop
             ↓
 Chat

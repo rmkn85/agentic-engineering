@@ -1,6 +1,6 @@
 """Static preset regression only; no claim about agent behavior or live settings."""
-from pathlib import Path
 import unittest
+from pathlib import Path
 
 try:
     import tomllib
@@ -18,14 +18,12 @@ class OrchestratorPresetTests(unittest.TestCase):
         with PRESET.open("rb") as stream:
             cls.config = tomllib.load(stream)
 
-    def test_root_has_explicit_policy_baseline(self):
-        self.assertEqual(self.config["model"], "gpt-6.2-sol")
-        self.assertEqual(self.config["model_reasoning_effort"], "medium")
-
-    def test_worker_fallback_does_not_inherit_root_effort(self):
+    def test_no_hardcoded_root_or_worker_model_defaults(self):
+        self.assertNotIn("model", self.config)
+        self.assertNotIn("model_reasoning_effort", self.config)
         agents = self.config["agents"]
-        self.assertEqual(agents["default_subagent_model"], "gpt-6-luna")
-        self.assertEqual(agents["default_subagent_reasoning_effort"], "medium")
+        self.assertNotIn("default_subagent_model", agents)
+        self.assertNotIn("default_subagent_reasoning_effort", agents)
 
     def test_explicit_worker_routing_remains_available_in_preset(self):
         self.assertTrue(self.config["agents"]["enabled"])

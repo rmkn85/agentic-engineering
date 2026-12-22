@@ -4,9 +4,9 @@ Reviewed **2026-10-04** against OpenAI Codex source snapshot [`d0759639f20af955a
 
 This corrects the earlier recommendation to replace `[features.multi_agent_v2]` with `[agents]` merely because the public configuration page did not enumerate the former. The typed configuration and runtime explicitly support V2 and its hints. **Absence from a documentation index is not evidence of removal or equivalence.** Preserve working behavior until its replacement is verified.
 
-The current [named routing policy](subagents.md#named-model-and-effort-policy)
-is maintained separately from this dated runtime audit. Apply its ordinary
-worker defaults and explicit owner-authorized co-developer exceptions; do not
+The current [task-based routing policy](subagents.md#task-based-model-and-effort-policy)
+is maintained separately from this dated runtime audit. Apply its per-task
+tier guidance and explicit owner-authorized co-developer exceptions; do not
 use this historical audit to override a current scoped authorization.
 
 ## 1. Separate activation, behavioral policy, and cost selection
@@ -23,7 +23,7 @@ The source's `multi_agent_version_override` gives enabled `features.multi_agent_
 
 A custom hint therefore **decouples the delegation policy from reasoning effort**. Removing it can change whether a Medium/High coordinator proactively delegates. It does not choose a cheaper worker model, enforce an allowlist, or cap tokens. A configured empty string is still an explicit custom mode, not the same as an absent setting. [Source: mode resolution.][modes]
 
-There are additional instruction surfaces: root/subagent role hints, an appended spawn-tool hint, inherited developer instructions and optional custom-role instructions. Configured root/subagent hints replace their built-in role text; empty configured role text suppresses fallback. Do not replace all role guidance just to add one cost rule. The spawn description can itself encourage inheritance unless the user explicitly requests another model. An owner-approved Luna/Sol routing policy should make that authorization explicit rather than assuming a generic efficiency slogan defeats every injected default. [Sources: mode resolution and tool descriptions.][modes] [tool-spec]
+There are additional instruction surfaces: root/subagent role hints, an appended spawn-tool hint, inherited developer instructions and optional custom-role instructions. Configured root/subagent hints replace their built-in role text; empty configured role text suppresses fallback. Do not replace all role guidance just to add one cost rule. The spawn description can itself encourage inheritance unless the user explicitly requests another model. A per-task routing policy should make that authorization explicit rather than assuming a generic efficiency slogan defeats every injected default. [Sources: mode resolution and tool descriptions.][modes] [tool-spec]
 
 ## 2. Model selection and what metadata visibility does not mean
 

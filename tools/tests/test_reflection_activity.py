@@ -58,3 +58,18 @@ class ReflectionActivityTests(unittest.TestCase):
         with patch.object(activity.subprocess, 'call', return_value=1) as call:
             self.assertEqual(activity.main(['recurrence-smoke', 'ROOT=/tmp/repo', 'AUDIT=/tmp/audit']), 1)
         self.assertEqual(call.call_args.args[0][2:], ['smoke', '--repository', '/tmp/repo', '--audit', '/tmp/audit'])
+
+    def test_optional_model_and_effort_forwarded_verbatim_and_validated(self):
+        for name, required in [('recurrence-preflight', ['ROOT=/tmp/repo']),
+                               ('recurrence-smoke', ['ROOT=/tmp/repo', 'AUDIT=/tmp/audit'])]:
+            with self.subTest(name=name), patch.object(activity.subprocess, 'call', return_value=0) as call:
+                self.assertEqual(activity.main([name, *required, 'MODEL=chosen-model:v1', 'EFFORT=medium']), 0)
+                self.assertEqual(call.call_args.args[0][-4:], ['--model', 'chosen-model:v1', '--effort', 'medium'])
+                self.assertNotIn('shell', call.call_args.kwargs)
+            for bad in ('MODEL=bad;cmd', 'MODEL=../escape', 'EFFORT=high space', 'MODEL=a/b'):
+                with self.subTest(name=name, bad=bad), self.assertRaises(ValueError):
+                    activity.main([name, *required, bad])
+        for name in ('recurrence-run', 'recurrence-score'):
+            for param in ('MODEL=chosen-model', 'EFFORT=low'):
+                with self.subTest(name=name, param=param), self.assertRaises(ValueError):
+                    activity.main([name, 'AUDIT=/tmp/audit', param])

@@ -1,4 +1,5 @@
 """Fixed native activity bindings; values are argv data, never shell source."""
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -24,6 +25,8 @@ def main(args=None):
         optional['CODEX'] = '--codex'
     if activity in ('recurrence-preflight', 'recurrence-smoke'):
         optional['BOUNDARY'] = '--boundary'
+        optional['MODEL'] = '--model'
+        optional['EFFORT'] = '--effort'
     values = {}
     for argument in args[1:]:
         key, separator, value = argument.partition('=')
@@ -34,6 +37,10 @@ def main(args=None):
         if key == 'BOUNDARY':
             if value not in MODES:
                 raise ValueError('BOUNDARY must be a supported execution boundary')
+            values[key] = value
+        elif key in ('MODEL', 'EFFORT'):
+            if not re.fullmatch(r'[A-Za-z0-9._:-]+', value):
+                raise ValueError(f'{key} contains unsupported characters')
             values[key] = value
         else:
             values[key] = str(Path(value).resolve())
