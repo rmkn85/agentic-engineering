@@ -302,7 +302,7 @@ class AeGraphTests(unittest.TestCase):
         self.assertIn("start_app", self.run_cli("callers", "--repo", str(self.root), "compute_total").stdout)
         self.assertIn("h1", self.run_cli("neighbors", "--repo", str(self.root), "core.py").stdout)
         doc = self.run_cli("doctor", "--repo", str(self.root), "--gc")
-        self.assertIn("PROVIDER builtin-core=2.4", doc.stdout)
+        self.assertIn("PROVIDER builtin-core=2.5", doc.stdout)
         self.assertIn("GC_VACUUMED: 1", doc.stdout)
 
     def test_gdscript_extends_plus_broken_syntax_still_reports_parse_error(self):
@@ -474,6 +474,129 @@ class AeGraphTests(unittest.TestCase):
                 self.assertGreaterEqual(counts_fb["indexed_files"], 1)
             finally:
                 conn_fb.close()
+
+    def test_outline_and_walk_normalize_absolute_subdir_and_multirepo_paths(self):
+        ws = Path(self.tmp.name) / "multi_ws"
+        sub = ws / "alpha_repo"
+        sub.mkdir(parents=True)
+        (ws / ".git").mkdir()  # Non-repo empty .git dir at workspace parent must still be treated as nogit.
+        (sub / "pkg").mkdir()
+        (sub / "pkg" / "view.gd").write_text(
+            "extends Control\nfunc render_box() -> void:\n\tpass\n",
+            encoding="utf-8",
+        )
+        helper_gd = sub / "pkg" / "helper.gd"
+        helper_gd.write_text(
+            'extends Control\n'
+            'const RouteView = preload("view.gd")\n'
+            'const PanelTheme = preload("view.gd")\n'
+            'static func format_altitude(v: float) -> String:\n'
+            '\treturn str(v)\n',
+            encoding="utf-8",
+        )
+        (sub / "Makefile").write_text("verify:\n\t@echo ok\n", encoding="utf-8")
+        (sub / "ignored_dir").mkdir()
+        (sub / "ignored_dir" / "skip_me.py").write_text("def skip_fn():\n    return 0\n", encoding="utf-8")
+        self.git("init", "-q", "-b", "main", cwd=sub)
+        excl = sub / ".git" / "info" / "exclude"
+        excl.parent.mkdir(parents=True, exist_ok=True)
+        excl.write_text("ignored_dir/\n.agent-cache/\n", encoding="utf-8")
+        self.git("add", "pkg/view.gd", "pkg/helper.gd", "Makefile", cwd=sub)
+        self.git("-c", "user.email=t@example.invalid", "-c", "user.name=t", "commit", "-qm", "init", cwd=sub)
+
+        # 1. Absolute path with explicit --repo extracts full PascalCase const names without collision.
+        out_abs = self.run_cli("outline", "--repo", str(sub), str(helper_gd))
+        self.assertEqual(out_abs.returncode, 0, out_abs.stderr)
+        self.assertIn("\tconst\tRouteView\t", out_abs.stdout)
+        self.assertIn("\tconst\tPanelTheme\t", out_abs.stdout)
+        self.assertIn("\tfunc\tformat_altitude\t", out_abs.stdout)
+
+        # 2. Multi-repo workspace parent (--repo ws) auto-resolves child repo for abs and relative paths.
+        out_ws_abs = self.run_cli("outline", "--repo", str(ws), str(helper_gd), cwd=ws)
+        self.assertIn("\tfunc\tformat_altitude\t", out_ws_abs.stdout)
+        out_ws_rel = self.run_cli("outline", "--repo", ".", "alpha_repo/pkg/helper.gd", cwd=ws)
+        self.assertIn("\tfunc\tformat_altitude\t", out_ws_rel.stdout)
+
+        # 3. Subdirectory CWD with --repo . and local filename resolves relative to repo root.
+        out_sub = self.run_cli("outline", "--repo", ".", "helper.gd", cwd=sub / "pkg")
+        self.assertIn("pkg/helper.gd:", out_sub.stdout)
+        self.assertIn("\tfunc\tformat_altitude\t", out_sub.stdout)
+
+        # 4. Relative GDScript preload links IMPORTS edge and absolute path works in callees.
+        callees = self.run_cli("callees", "--repo", str(ws), str(helper_gd), cwd=ws)
+        self.assertIn("IMPORTS", callees.stdout)
+        self.assertIn("pkg/view.gd", callees.stdout)
+
+        # 5. Makefile outline lists targets instead of logging a false zero_declarations defect.
+        out_mk = self.run_cli("outline", "--repo", str(sub), "Makefile")
+        self.assertIn("Makefile:1-1\ttarget\tverify\t", out_mk.stdout)
+
+        # 6. Outside-repo and git-excluded files never log false tool_defect incidents.
+        outside = Path(self.tmp.name) / "outside_script.py"
+        outside.write_text("def outside_fn():\n    return 1\n", encoding="utf-8")
+        self.run_cli("outline", "--repo", str(sub), str(outside))
+        self.run_cli("outline", "--repo", str(sub), "ignored_dir/skip_me.py")
+
+        self.assertFalse((ws / ".agent-cache" / "hook-incidents.jsonl").exists())
+        self.assertFalse((sub / ".agent-cache" / "hook-incidents.jsonl").exists())
+
+    def test_gdscript_inner_classes_enums_top_vars_and_extends_aliases_index_cleanly(self):
+        self.write("buffers.gd", (
+            "extends RefCounted\n"
+            "class Segment:\n"
+            "\textends RefCounted\n"
+            "\tvar flags: Dictionary[int, bool] = {}\n"
+            "class SolverBuffer:\n"
+            "\tvar items: Array[Segment] = []\n"
+        ))
+        self.write("state_holder.gd", (
+            "extends Node\n"
+            "enum Phase { IDLE, ACTIVE }\n"
+            "@onready var indicator: Node = null\n"
+            "var active_count := 0\n"
+        ))
+        self.write("alias_stub.gd", (
+            '@tool\n'
+            'extends "state_holder.gd"\n'
+            '## Shared inheritance alias.\n'
+        ))
+        doc = json.loads(self.run_cli("doctor", "--repo", str(self.root), "--json").stdout)
+        self.assertEqual(doc["scope"]["parse_errors"], 0)
+
+        out_buf = self.run_cli("outline", "--repo", str(self.root), "buffers.gd")
+        self.assertIn("\tclass\tSegment\t", out_buf.stdout)
+        self.assertIn("\tclass\tSolverBuffer\t", out_buf.stdout)
+
+        out_state = self.run_cli("outline", "--repo", str(self.root), "state_holder.gd")
+        self.assertIn("\ttype\tPhase\t", out_state.stdout)
+        self.assertIn("\tvar\tindicator\t", out_state.stdout)
+        self.assertIn("\tvar\tactive_count\t", out_state.stdout)
+
+        out_alias = self.run_cli("outline", "--repo", str(self.root), "alias_stub.gd")
+        self.assertEqual(out_alias.returncode, 0)
+        callees_alias = self.run_cli("callees", "--repo", str(self.root), "alias_stub.gd")
+        self.assertIn("INHERITS", callees_alias.stdout)
+        self.assertIn("state_holder.gd", callees_alias.stdout)
+        self.assertFalse((self.root / ".agent-cache" / "hook-incidents.jsonl").exists())
+
+    def test_outline_self_heals_prior_zero_declaration_defect_once_symbols_exist(self):
+        self.write("draft.py", "x = 1\n")
+        first = self.run_cli("outline", "--repo", str(self.root), "draft.py")
+        self.assertIn("WARN: no declarations indexed for draft.py", first.stdout)
+        inc_file = self.root / ".agent-cache" / "hook-incidents.jsonl"
+        self.assertTrue(inc_file.is_file())
+
+        self.write("draft.py", "def ready_fn():\n    return 1\n")
+        second = self.run_cli("outline", "--repo", str(self.root), "draft.py")
+        self.assertIn("\tfunc\tready_fn\t", second.stdout)
+        remaining = [
+            json.loads(ln)
+            for ln in (inc_file.read_text(encoding="utf-8").splitlines() if inc_file.is_file() else [])
+            if ln.strip()
+        ]
+        self.assertEqual([r for r in remaining if r.get("kind") == "tool_defect"], [])
+        resolved_file = self.root / ".agent-cache" / "hook-incidents-resolved.jsonl"
+        self.assertTrue(resolved_file.is_file())
 
 
 if __name__ == "__main__":

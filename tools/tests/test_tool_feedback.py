@@ -137,6 +137,70 @@ class ToolFeedbackTests(unittest.TestCase):
             listed_after = json.loads(self._run_cli("list", "--ae", str(ae), "--central", "--json").stdout)
             self.assertEqual(listed_after["count"], 0)
 
+    def test_dedupes_beyond_ten_incidents_resolves_duplicate_ids_and_isolates_temp_repos(self):
+        with (
+            tempfile.TemporaryDirectory() as tmp_a,
+            tempfile.TemporaryDirectory() as tmp_b,
+            tempfile.TemporaryDirectory() as tmp_ae,
+        ):
+            repo_a = Path(tmp_a)
+            repo_b = Path(tmp_b)
+            ae = Path(tmp_ae)
+
+            rep1 = self._run_cli(
+                "report", "--repo", str(repo_a), "--ae", str(ae),
+                "--tool", "ae-graph", "--symptom", "missing-symbol",
+                "--detail", "0 declarations indexed for sample.gd",
+                "--ext", ".gd", "--error-kind", "zero_declarations",
+            )
+            self.assertEqual(rep1.returncode, 0, rep1.stderr)
+            defect_id = rep1.stdout.split("id=", 1)[1].split()[0]
+
+            # Append 15 unrelated loop_stop rows so the defect is older than the last 10 lines.
+            inc_path = repo_a / tool_feedback.INCIDENTS_REL
+            with inc_path.open("a", encoding="utf-8") as fh:
+                for idx in range(15):
+                    fh.write(json.dumps({
+                        "schema": "hook-incident/v1", "kind": "loop_stop",
+                        "tool": "efficiency_guard", "session": f"s-{idx}", "detail": f"b-{idx}",
+                    }) + "\n")
+
+            rep_dup = self._run_cli(
+                "report", "--repo", str(repo_a), "--ae", str(ae),
+                "--tool", "ae-graph", "--symptom", "missing-symbol",
+                "--detail", "0 declarations indexed for sample.gd",
+                "--ext", ".gd", "--error-kind", "zero_declarations",
+            )
+            self.assertEqual(rep_dup.returncode, 0)
+            listed_local = json.loads(self._run_cli("list", "--repo", str(repo_a), "--json").stdout)
+            self.assertEqual(listed_local["count"], 1)
+
+            # Second checkout logs the same defect_id into central rollup; resolving once clears both rows.
+            self._run_cli(
+                "report", "--repo", str(repo_b), "--ae", str(ae),
+                "--tool", "ae-graph", "--symptom", "missing-symbol",
+                "--detail", "0 declarations indexed for sample.gd",
+                "--ext", ".gd", "--error-kind", "zero_declarations",
+            )
+            before_central = json.loads(self._run_cli("list", "--ae", str(ae), "--central", "--json").stdout)
+            self.assertEqual(before_central["count"], 2)
+
+            res_c = self._run_cli("resolve", "--ae", str(ae), "--central", "--id", defect_id, "--fix", "fixed")
+            self.assertEqual(res_c.returncode, 0, res_c.stderr)
+            after_central = json.loads(self._run_cli("list", "--ae", str(ae), "--central", "--json").stdout)
+            self.assertEqual(after_central["count"], 0)
+
+            # Ephemeral tempdir repo without explicit --ae must not pollute real AE_ROOT central rollup.
+            real_central = tool_feedback.AE_ROOT / tool_feedback.CENTRAL_REL
+            before_bytes = real_central.read_bytes() if real_central.is_file() else b""
+            self._run_cli(
+                "report", "--repo", str(repo_b),
+                "--tool", "quiet-run", "--symptom", "other",
+                "--detail", f"tempdir-only-{repo_b.name}",
+            )
+            after_bytes = real_central.read_bytes() if real_central.is_file() else b""
+            self.assertEqual(before_bytes, after_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

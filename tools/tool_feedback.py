@@ -10,6 +10,7 @@ import os
 import platform
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 MIN_PYTHON = (3, 12)
@@ -103,6 +104,18 @@ def _record_central_rollup(
         pass
 
 
+def _should_record_central(root: Path, ae_root: Path | None) -> Path | None:
+    if ae_root is not None:
+        return ae_root
+    try:
+        tmp_root = Path(tempfile.gettempdir()).resolve()
+        if root.resolve().is_relative_to(tmp_root) and not AE_ROOT.resolve().is_relative_to(tmp_root):
+            return None
+    except OSError:
+        pass
+    return AE_ROOT
+
+
 def record_tool_defect(
     root: Path,
     tool: str,
@@ -112,22 +125,26 @@ def record_tool_defect(
     *,
     ext: str = "",
     error_kind: str = "",
-    ae_root: Path = AE_ROOT,
+    ae_root: Path | None = None,
 ) -> str:
     """Append a deduplicated hook-incident/v1 tool_defect row and anonymized central rollup."""
     norm_symptom = symptom if symptom in SYMPTOMS else "other"
     clipped = detail.strip()[:400]
     defect_id = _make_id(tool, norm_symptom, clipped)
+    central_ae = _should_record_central(root, ae_root)
     path = root / INCIDENTS_REL
-    for row in _read_jsonl(path)[-10:]:
-        if (
-            row.get("kind") == "tool_defect"
-            and row.get("tool") == tool
-            and row.get("symptom") == norm_symptom
-            and row.get("detail") == clipped
+    for row in _read_jsonl(path):
+        if row.get("kind") == "tool_defect" and (
+            row.get("id") == defect_id
+            or (
+                row.get("tool") == tool
+                and row.get("symptom") == norm_symptom
+                and row.get("detail") == clipped
+            )
         ):
             found_id = str(row.get("id") or defect_id)
-            _record_central_rollup(ae_root, found_id, root, tool, norm_symptom, ext, error_kind)
+            if central_ae is not None:
+                _record_central_rollup(central_ae, found_id, root, tool, norm_symptom, ext, error_kind)
             return found_id
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {
@@ -144,7 +161,8 @@ def record_tool_defect(
     }
     with path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(entry, sort_keys=True) + "\n")
-    _record_central_rollup(ae_root, defect_id, root, tool, norm_symptom, ext, error_kind)
+    if central_ae is not None:
+        _record_central_rollup(central_ae, defect_id, root, tool, norm_symptom, ext, error_kind)
     return defect_id
 
 
@@ -161,24 +179,27 @@ def list_central_defects(ae_root: Path = AE_ROOT) -> list[dict]:
 def _resolve_from_file(path: Path, res_path: Path, defect_id: str, fix: str, kind_check: str | None) -> dict | None:
     rows = _read_jsonl(path)
     kept: list[dict] = []
-    matched: dict | None = None
+    matched: list[dict] = []
     for row in rows:
         is_match = (kind_check is None or row.get("kind") == kind_check) and row.get("id") == defect_id
-        if is_match and matched is None:
-            matched = row
+        if is_match:
+            matched.append(row)
         else:
             kept.append(row)
-    if matched is None:
+    if not matched:
         return None
     if kept:
         path.write_text("".join(json.dumps(r, sort_keys=True) + "\n" for r in kept), encoding="utf-8")
     else:
         path.unlink(missing_ok=True)
-    resolved = {**matched, "status": "resolved", "fix": fix.strip()[:400], "resolved_at": _utc_now()}
+    now = _utc_now()
+    clipped_fix = fix.strip()[:400]
+    resolved_rows = [{**item, "status": "resolved", "fix": clipped_fix, "resolved_at": now} for item in matched]
     res_path.parent.mkdir(parents=True, exist_ok=True)
     with res_path.open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(resolved, sort_keys=True) + "\n")
-    return resolved
+        for resolved in resolved_rows:
+            fh.write(json.dumps(resolved, sort_keys=True) + "\n")
+    return resolved_rows[0]
 
 
 def resolve_central_defect(ae_root: Path, defect_id: str, fix: str) -> dict | None:
@@ -196,7 +217,7 @@ def resolve_tool_defect(root: Path, defect_id: str, fix: str, *, ae_root: Path =
 
 def _cmd_report(args: argparse.Namespace) -> int:
     root = Path(args.repo).resolve()
-    ae_root = Path(args.ae).resolve()
+    ae_root = Path(args.ae).resolve() if args.ae else None
     defect_id = record_tool_defect(
         root, args.tool, args.symptom, args.detail, args.repro,
         ext=args.ext, error_kind=args.error_kind, ae_root=ae_root,
@@ -244,7 +265,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_rep = sub.add_parser("report", help="Record a tool defect for SessionStart/Stop visibility")
     p_rep.add_argument("--repo", default=os.getcwd())
-    p_rep.add_argument("--ae", default=str(AE_ROOT))
+    p_rep.add_argument("--ae", default=None)
     p_rep.add_argument("--tool", required=True)
     p_rep.add_argument("--symptom", choices=SYMPTOMS, required=True)
     p_rep.add_argument("--detail", required=True)

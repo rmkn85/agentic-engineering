@@ -10,6 +10,7 @@ from .extractors import BuiltinCoreProvider, classify_lang, get_ts_parser
 from .queries import (
     _cmd_graph_walk,
     _emit,
+    _heal_zero_decl_defects,
     _load_node_meta,
     _log_tool_defect,
     _node_display,
@@ -17,16 +18,72 @@ from .queries import (
     cmd_find,
     cmd_impact,
     cmd_map,
+    normalize_repo_path,
+    resolve_target_repo,
     set_query_context,
 )
 from .schema import NAME_TO_TIER, TIER_NAMES
 from .store import DEFAULT_DB_REL, sync_graph
 
 
+def _is_valid_edge_only_file(f_lang: str, f_err: int, raw_edges: str, fpath: Path) -> bool:
+    if f_err or raw_edges in ("", "[]"):
+        return False
+    if f_lang in ("godot_tscn", "godot_project"):
+        return True
+    if f_lang == "gdscript" and fpath.is_file():
+        try:
+            lines = [
+                ln.strip()
+                for ln in fpath.read_text(encoding="utf-8", errors="replace").splitlines()
+                if ln.strip() and not ln.lstrip().startswith("#")
+            ]
+        except OSError:
+            return False
+        return bool(lines) and all(ln.startswith(("@tool", "@icon", "extends ")) for ln in lines)
+    return False
+
+
+def _outline_empty_notice(
+    scope,
+    rel: str,
+    raw_arg: str,
+    inside_repo: bool,
+    file_row: tuple[str, int, str] | None,
+) -> str:
+    if not inside_repo:
+        return f"INFO: {raw_arg} is outside repo root {scope.repo_root} (pass --repo <repo>)"
+    if scope.is_multi_repo_parent:
+        return f"INFO: multi-repo workspace root indexes 0 files; pass --repo <repo> for {rel}"
+    fpath = scope.repo_root / rel
+    if not rel or not fpath.is_file() or fpath.stat().st_size <= 0:
+        return f"INFO: no declarations indexed for {rel or raw_arg}"
+    if file_row is None:
+        return f"INFO: {rel} is excluded from repository index"
+    f_lang, f_err, raw_edges = file_row
+    if _is_valid_edge_only_file(f_lang, f_err, raw_edges, fpath):
+        return f"INFO: no symbol declarations in {rel} (wiring/inheritance edges indexed)"
+    if f_lang != "skip" and classify_lang(rel) is not None:
+        _log_tool_defect(
+            scope.repo_root,
+            "ae-graph",
+            "missing-symbol",
+            f"0 declarations indexed for non-empty supported file ({rel})",
+            ext=fpath.suffix.lower(),
+            error_kind="zero_declarations",
+        )
+    return (
+        f"WARN: no declarations indexed for {rel} (size={fpath.stat().st_size}B) — "
+        "if code is present, fix extractor or log via tool_feedback.py"
+    )
+
+
 def cmd_outline(args: argparse.Namespace) -> int:
-    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
-    rel = Path(args.relpath).as_posix()
-    owner = _owner_suffix(rel, scope)
+    orig_repo = Path(args.repo)
+    repo_path = resolve_target_repo(orig_repo, args.relpath)
+    conn, scope, counts = sync_graph(repo_path, db_path=Path(args.db) if args.db else None)
+    rel, inside_repo = normalize_repo_path(conn, scope, args.relpath)
+    owner = _owner_suffix(rel, scope) if rel else ""
     rows: list[str] = []
     items: list[dict] = []
     for nid, s_ln, e_ln, kind, qual, sig in conn.execute(
@@ -36,25 +93,23 @@ def cmd_outline(args: argparse.Namespace) -> int:
         outdeg = conn.execute("SELECT COUNT(*) FROM edges WHERE src_id = ?", (nid,)).fetchone()[0]
         rows.append(f"{rel}:{s_ln}-{e_ln}\t{kind}\t{qual}\tin={indeg} out={outdeg}\t{sig}{owner}")
         items.append({"path": rel, "start_line": s_ln, "end_line": e_ln, "kind": kind, "name": qual, "in": indeg, "out": outdeg, "sig": sig})
+    for ln, tgt, sig in conn.execute(
+        "SELECT line, target, sig FROM targets WHERE path = ? ORDER BY line, target", (rel,)
+    ):
+        rows.append(f"{rel}:{ln}-{ln}\ttarget\t{tgt}\tin=0 out=0\t{sig}{owner}")
+        items.append({"path": rel, "start_line": ln, "end_line": ln, "kind": "target", "name": tgt, "in": 0, "out": 0, "sig": sig})
+    file_row = conn.execute("SELECT lang, parse_error, raw_edges FROM files WHERE path = ?", (rel,)).fetchone()
     conn.close()
-    if not rows:
-        fpath = scope.repo_root / rel
-        if fpath.is_file() and fpath.stat().st_size > 0:
-            if classify_lang(rel) is not None:
-                _log_tool_defect(
-                    scope.repo_root,
-                    "ae-graph",
-                    "missing-symbol",
-                    f"0 declarations indexed for non-empty supported file ({rel})",
-                    ext=fpath.suffix.lower(),
-                    error_kind="zero_declarations",
-                )
-            rows.append(
-                f"WARN: no declarations indexed for {rel} (size={fpath.stat().st_size}B) — "
-                "if code is present, fix extractor or log via tool_feedback.py"
-            )
-        else:
-            rows.append(f"INFO: no declarations indexed for {rel}")
+    if rows:
+        _heal_zero_decl_defects(
+            [scope.repo_root, orig_repo],
+            {
+                f"0 declarations indexed for non-empty supported file ({rel})",
+                f"0 declarations indexed for non-empty supported file ({Path(args.relpath).as_posix()})",
+            },
+        )
+    else:
+        rows.append(_outline_empty_notice(scope, rel, args.relpath, inside_repo, file_row))
     return _emit(scope, counts, rows, {"items": items}, args.json)
 
 

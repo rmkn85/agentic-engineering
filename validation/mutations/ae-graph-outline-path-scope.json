@@ -1,0 +1,10 @@
+{
+  "id": "ae-graph-outline-path-scope",
+  "rule": "ae-graph outline normalizes absolute, subdir, and multi-repo target paths instead of emitting false zero-declaration defects",
+  "file": "tools/ae_graph/cli.py",
+  "find": "rel, inside_repo = normalize_repo_path(conn, scope, args.relpath)",
+  "replace": "rel, inside_repo = Path(args.relpath).as_posix(), True",
+  "tests": [
+    "tools.tests.test_ae_graph.AeGraphTests.test_outline_and_walk_normalize_absolute_subdir_and_multirepo_paths"
+  ]
+}

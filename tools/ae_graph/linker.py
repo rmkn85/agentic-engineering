@@ -131,6 +131,9 @@ def _resolve_dst(
     dst = hint.dst_hint
     if dst.startswith("res:"):
         return _resolve_res(src_path, dst[4:], file_paths, godot_roots), hint.tier, hint.confidence
+    if dst.startswith("gdrel:"):
+        cand = posixpath.normpath(posixpath.join(posixpath.dirname(src_path), dst[6:]))
+        return (f"file:{cand}", hint.tier, hint.confidence) if cand in file_paths else (None, hint.tier, hint.confidence)
     if dst.startswith("pymod:"):
         resolved = _resolve_pymod(src_path, dst[6:], pymod_to_file)
         return (resolved, hint.tier, hint.confidence) if resolved else (None, hint.tier, hint.confidence)

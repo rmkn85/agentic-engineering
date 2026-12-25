@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import posixpath
 import sqlite3
 import sys
 import time
@@ -10,7 +12,12 @@ from collections import deque
 from pathlib import Path
 
 from .git_state import _git_cmd, _is_multi_repo_parent, read_head_fast, synced_label
-from .linker import compute_pagerank, is_test_path, is_vendor_or_minified, load_top_symbols
+from .linker import (
+    compute_pagerank,
+    is_test_path,
+    is_vendor_or_minified,
+    load_top_symbols,
+)
 from .schema import NAME_TO_TIER, TIER_NAMES, EdgeTier, ScopeInfo, split_ident_tokens
 from .store import DEFAULT_DB_REL, sync_graph
 
@@ -119,15 +126,88 @@ def _load_node_meta(conn: sqlite3.Connection) -> dict[str, tuple[str, int, str, 
     }
 
 
-def _match_seeds(conn: sqlite3.Connection, target: str) -> list[str]:
-    if target.startswith(("file:", "node:", "route:", "sql:", "env:", "autoload:")):
+_SEED_PREFIXES = ("file:", "node:", "route:", "sql:", "env:", "autoload:")
+
+
+def resolve_target_repo(repo_arg: Path, raw_target: str | None) -> Path:
+    """Resolve child git repo when `--repo` is a multi-repo parent and target points into a child checkout."""
+    if not raw_target or raw_target == "diff" or raw_target.startswith(_SEED_PREFIXES):
+        return repo_arg
+    cand_repo = repo_arg.resolve(strict=False)
+    if read_head_fast(cand_repo)[0] != "nogit" or not _is_multi_repo_parent(cand_repo):
+        return repo_arg
+    p = Path(raw_target)
+    if p.is_absolute():
+        cand = p.resolve(strict=False)
+    elif (Path.cwd() / p).exists():
+        cand = (Path.cwd() / p).resolve(strict=False)
+    else:
+        cand = (cand_repo / p).resolve(strict=False)
+    if cand.is_relative_to(cand_repo) and cand != cand_repo:
+        parts = cand.relative_to(cand_repo).parts
+        cur = cand_repo
+        for part in (parts if cand.is_dir() else parts[:-1]):
+            cur = cur / part
+            if read_head_fast(cur)[0] != "nogit":
+                return cur
+    if cand.exists():
+        start = cand if cand.is_dir() else cand.parent
+        for anc in (start, *start.parents):
+            if anc == cand_repo:
+                break
+            if read_head_fast(anc)[0] != "nogit":
+                return anc
+    return repo_arg
+
+
+def normalize_repo_path(conn: sqlite3.Connection, scope: ScopeInfo, raw_path: str) -> tuple[str, bool]:
+    """Normalize `raw_path` (absolute, `./`, `../`, or subdir-relative) to `(repo_rel_posix, inside_repo)`."""
+    p = Path(raw_path)
+    if p.is_absolute():
+        for cand in (Path(os.path.abspath(p)), p.resolve(strict=False)):
+            if cand.is_relative_to(scope.repo_root):
+                rel = cand.relative_to(scope.repo_root).as_posix()
+                return ("" if rel == "." else rel), True
+        return p.as_posix(), False
+    norm = posixpath.normpath(p.as_posix())
+    if norm == ".":
+        return "", True
+    if norm == ".." or norm.startswith("../"):
+        for base in (Path.cwd(), scope.repo_root):
+            cand = (base / p).resolve(strict=False)
+            if cand.is_relative_to(scope.repo_root):
+                rel = cand.relative_to(scope.repo_root).as_posix()
+                return ("" if rel == "." else rel), True
+        return norm, False
+    if conn.execute("SELECT 1 FROM files WHERE path = ?", (norm,)).fetchone() is not None or (scope.repo_root / norm).exists():
+        return norm, True
+    cwd_cand = (Path.cwd() / p).resolve(strict=False)
+    if cwd_cand.is_relative_to(scope.repo_root):
+        cwd_rel = cwd_cand.relative_to(scope.repo_root).as_posix()
+        if cwd_rel != "." and (
+            conn.execute("SELECT 1 FROM files WHERE path = ?", (cwd_rel,)).fetchone() is not None
+            or cwd_cand.exists()
+        ):
+            return cwd_rel, True
+    return norm, True
+
+
+def _match_seeds(conn: sqlite3.Connection, target: str, scope: ScopeInfo | None = None) -> list[str]:
+    if target.startswith(_SEED_PREFIXES):
+        if target.startswith("file:") and scope is not None:
+            rel, inside = normalize_repo_path(conn, scope, target[5:])
+            return [f"file:{rel}"] if inside and rel else [target]
         return [target]
-    norm = Path(target).as_posix()
-    f_row = conn.execute("SELECT path FROM files WHERE path = ?", (norm,)).fetchone()
-    if f_row is not None:
-        ids = [f"file:{norm}"]
-        ids.extend(r[0] for r in conn.execute("SELECT id FROM nodes WHERE path = ?", (norm,)))
-        return ids
+    if scope is not None:
+        norm, inside = normalize_repo_path(conn, scope, target)
+    else:
+        norm, inside = Path(target).as_posix(), True
+    if inside and norm:
+        f_row = conn.execute("SELECT path FROM files WHERE path = ?", (norm,)).fetchone()
+        if f_row is not None:
+            ids = [f"file:{norm}"]
+            ids.extend(r[0] for r in conn.execute("SELECT id FROM nodes WHERE path = ?", (norm,)))
+            return ids
     exact = [r[0] for r in conn.execute("SELECT id FROM nodes WHERE qualname = ? OR name = ?", (target, target))]
     if exact:
         return exact
@@ -156,13 +236,14 @@ def _diff_paths(scope: ScopeInfo, ref: str | None) -> set[str]:
 
 
 def cmd_map(args: argparse.Namespace) -> int:
-    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    repo_path = resolve_target_repo(Path(args.repo), args.focus)
+    conn, scope, counts = sync_graph(repo_path, db_path=Path(args.db) if args.db else None)
     focus_files: set[str] | None = None
     if args.focus == "diff":
         focus_files = _diff_paths(scope, None)
     elif args.focus:
         focus_files = set()
-        for sid in _match_seeds(conn, args.focus):
+        for sid in _match_seeds(conn, args.focus, scope):
             if sid.startswith("file:"):
                 focus_files.add(sid[5:])
             elif sid.startswith("node:") and "::" in sid:
@@ -218,6 +299,30 @@ def _collect_extra_find(conn: sqlite3.Connection, q_low: str, kind_filter: str |
             if q_low in target.lower() or q_low in path.lower():
                 extras.append((1 if target.lower() == q_low else 2, path, ln, "target", target, sig))
     return extras
+
+
+def _heal_zero_decl_defects(roots: list[Path], details: set[str]) -> None:
+    try:
+        tools_dir = str(Path(__file__).resolve().parents[1])
+        if tools_dir not in sys.path:
+            sys.path.insert(0, tools_dir)
+        from tool_feedback import INCIDENTS_REL, list_tool_defects, resolve_tool_defect
+
+        seen: set[Path] = set()
+        for root in roots:
+            resolved_root = root.resolve(strict=False)
+            if resolved_root in seen or not (resolved_root / INCIDENTS_REL).is_file():
+                continue
+            seen.add(resolved_root)
+            for row in list_tool_defects(resolved_root):
+                if row.get("tool") == "ae-graph" and row.get("detail") in details and row.get("id"):
+                    resolve_tool_defect(
+                        resolved_root,
+                        str(row["id"]),
+                        "Declarations indexed cleanly by ae-graph outline",
+                    )
+    except (ImportError, OSError, ValueError):
+        pass
 
 
 def _log_tool_defect(
@@ -382,9 +487,10 @@ def _format_callsite_suffix(lines: list[int], decl_line: int) -> str:
 
 
 def _cmd_graph_walk(args: argparse.Namespace, direction: str) -> int:
-    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    repo_path = resolve_target_repo(Path(args.repo), args.symbol)
+    conn, scope, counts = sync_graph(repo_path, db_path=Path(args.db) if args.db else None)
     max_tier = _resolve_min_tier(args.min_tier, EdgeTier.HEURISTIC_REF)
-    seeds = _match_seeds(conn, args.symbol)
+    seeds = _match_seeds(conn, args.symbol, scope)
     node_meta = _load_node_meta(conn)
     deduped = _dedupe_hits(_traverse_edges(conn, seeds, direction, max(1, min(args.depth, 3)), max_tier))
     conn.close()
@@ -402,7 +508,8 @@ def _cmd_graph_walk(args: argparse.Namespace, direction: str) -> int:
 
 
 def cmd_impact(args: argparse.Namespace) -> int:
-    conn, scope, counts = sync_graph(Path(args.repo), db_path=Path(args.db) if args.db else None)
+    repo_path = resolve_target_repo(Path(args.repo), args.target) if args.diff is None else Path(args.repo)
+    conn, scope, counts = sync_graph(repo_path, db_path=Path(args.db) if args.db else None)
     max_tier = int(EdgeTier.HEURISTIC_REF) if args.include_heuristic else _resolve_min_tier(args.min_tier, EdgeTier.FRAMEWORK_GLUE)
     if args.diff is not None:
         seed_files = _diff_paths(scope, args.diff or None)
@@ -410,7 +517,7 @@ def cmd_impact(args: argparse.Namespace) -> int:
         for p in sorted(seed_files):
             seeds.extend(r[0] for r in conn.execute("SELECT id FROM nodes WHERE path = ?", (p,)))
     else:
-        seeds = _match_seeds(conn, args.target or "")
+        seeds = _match_seeds(conn, args.target or "", scope)
     node_meta = _load_node_meta(conn)
     deduped = _dedupe_hits(_traverse_edges(conn, seeds, "in", max(1, min(args.max_hops, 4)), max_tier))
     conn.close()

@@ -46,13 +46,16 @@ _MAKE_SPECIAL = frozenset({
     ".PHONY", ".DEFAULT_GOAL", ".SUFFIXES", ".PRECIOUS", ".INTERMEDIATE",
     ".SECONDARY", ".SECONDEXPANSION", ".DELETE_ON_ERROR", ".IGNORE", ".SILENT",
 })
-_GD_CLASS_RE = re.compile(r"^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)")
+_GD_CLASS_RE = re.compile(r"^\s*class_name\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_INNER_CLASS_RE = re.compile(r"^\s*class\s+([A-Za-z_][A-Za-z0-9_]*)(?:\s+extends\s+([^\s:#]+))?\s*:")
 _GD_EXT_RE = re.compile(r"^\s*extends\s+([^\s#]+)")
-_GD_SIG_RE = re.compile(r"^\s*signal\s+([A-Za-z_][A-Za-z0-9_]*)")
-_GD_EXP_RE = re.compile(r"^\s*@export[^\n]*?\bvar\s+([A-Za-z_][A-Za-z0-9_]*)")
-_GD_FUNC_RE = re.compile(r"^\s*(?:static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)")
-_GD_CONST_RE = re.compile(r"^\s*const\s+([A-Z][A-Z0-9_]*)")
-_GD_PRELOAD_RE = re.compile(r'(?:preload|load)\(\s*["\'](res://[^"\']+)["\']\s*\)')
+_GD_SIG_RE = re.compile(r"^\s*signal\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_ENUM_RE = re.compile(r"^\s*enum\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_EXP_RE = re.compile(r"^\s*@export[^\n]*?\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_TOP_VAR_RE = re.compile(r"^(?:@(?:onready|warning_ignore(?:\([^)]*\))?)\s+)*(?:static\s+)?var\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_FUNC_RE = re.compile(r"^\s*(?:static\s+)?func\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_CONST_RE = re.compile(r"^\s*const\s+([A-Za-z_][A-Za-z0-9_]*)\b")
+_GD_PRELOAD_RE = re.compile(r'(?:preload|load)\(\s*["\']([^"\']+)["\']\s*\)')
 _GD_ENV_RE = re.compile(r'OS\.get_environment\(\s*["\']([A-Za-z0-9_]+)["\']')
 _GD_TYPE_REF_RE = re.compile(r"(?::|->|\bis)\s+([A-Z][A-Za-z0-9_]*)\b")
 _GD_STATIC_REF_RE = re.compile(r"\b([A-Z][A-Za-z0-9_]*)\.(?:new|[a-z_][A-Za-z0-9_]*)\s*\(")
@@ -147,6 +150,15 @@ def _extract_gd_ts_funcs(text: str, parser) -> tuple[list[NodeRec], bool]:
     return nodes, has_err
 
 
+def _gd_script_hint(raw_target: str) -> str:
+    tgt = raw_target.strip("\"'")
+    if tgt.startswith("res://"):
+        return f"res:{tgt}"
+    if "/" in tgt or tgt.endswith((".gd", ".tscn")):
+        return f"gdrel:{tgt}"
+    return f"sym:{tgt}"
+
+
 def _extract_gd_line(
     file_qual: str,
     ln: int,
@@ -156,20 +168,29 @@ def _extract_gd_line(
 ) -> None:
     if m := _GD_CLASS_RE.match(raw):
         out.nodes.append(NodeRec("class", m.group(1), m.group(1), compact_text(raw), ln, ln))
+    elif m := _GD_INNER_CLASS_RE.match(raw):
+        out.nodes.append(NodeRec("class", m.group(1), m.group(1), compact_text(raw), ln, ln))
+        if m.group(2):
+            out.edges.append(EdgeHint(m.group(1), _gd_script_hint(m.group(2)), "INHERITS", EdgeTier.STATIC_AST, 0.92, _PROVIDER, ln))
     elif m := _GD_EXT_RE.match(raw):
-        tgt = m.group(1).strip('"\'')
-        hint = f"res:{tgt}" if tgt.startswith("res://") else f"sym:{tgt}"
-        out.edges.append(EdgeHint(file_qual, hint, "INHERITS", EdgeTier.STATIC_AST, 0.92, _PROVIDER, ln))
+        out.edges.append(EdgeHint(file_qual, _gd_script_hint(m.group(1)), "INHERITS", EdgeTier.STATIC_AST, 0.92, _PROVIDER, ln))
     elif m := _GD_SIG_RE.match(raw):
         out.nodes.append(NodeRec("signal", m.group(1), m.group(1), compact_text(raw), ln, ln))
+    elif m := _GD_ENUM_RE.match(raw):
+        out.nodes.append(NodeRec("type", m.group(1), m.group(1), compact_text(raw), ln, ln))
     elif m := _GD_EXP_RE.match(raw):
         out.nodes.append(NodeRec("export", m.group(1), m.group(1), compact_text(raw), ln, ln))
+    elif m := _GD_TOP_VAR_RE.match(raw):
+        out.nodes.append(NodeRec("var", m.group(1), m.group(1), compact_text(raw), ln, ln))
     elif m := _GD_CONST_RE.match(raw):
         out.nodes.append(NodeRec("const", m.group(1), m.group(1), compact_text(raw), ln, ln))
     elif (m := _GD_FUNC_RE.match(raw)) and (m.group(1), ln) not in ts_funcs:
         out.nodes.append(NodeRec("func", m.group(1), m.group(1), compact_text(raw), ln, ln))
     for res in _GD_PRELOAD_RE.findall(raw):
-        out.edges.append(EdgeHint(file_qual, f"res:{res}", "IMPORTS", EdgeTier.STATIC_AST, 0.95, _PROVIDER, ln))
+        if res.startswith("uid://"):
+            continue
+        hint = f"res:{res}" if res.startswith("res://") else f"gdrel:{res}"
+        out.edges.append(EdgeHint(file_qual, hint, "IMPORTS", EdgeTier.STATIC_AST, 0.95, _PROVIDER, ln))
     for env_name in _GD_ENV_RE.findall(raw):
         out.envs.append(EnvRec(ln, env_name, compact_text(raw)))
         out.edges.append(EdgeHint(file_qual, f"env:{env_name}", "READS_ENV", EdgeTier.STATIC_AST, 0.95, _PROVIDER, ln))
@@ -191,7 +212,7 @@ def _extract_gd_type_refs(src: str, ln: int, code: str, out: FileExtraction) -> 
 
 def _extract_gd_refs(file_qual: str, ln: int, raw: str, cur_func: str, out: FileExtraction) -> None:
     code = raw.split("#", 1)[0]
-    if _GD_CLASS_RE.match(code) or _GD_EXT_RE.match(code):
+    if _GD_CLASS_RE.match(code) or _GD_INNER_CLASS_RE.match(code) or _GD_EXT_RE.match(code):
         return
     src = cur_func or file_qual
     _extract_gd_type_refs(src, ln, code, out)
@@ -368,7 +389,7 @@ class BuiltinCoreProvider:
     """Default zero-daemon offline GraphProvider using stdlib + locked tree-sitter grammars."""
 
     provider_id = _PROVIDER
-    version = "2.4"
+    version = "2.5"
 
     def supports(self, relpath: str, head_bytes: bytes = b"") -> str | None:
         return classify_lang(relpath, head_bytes)
