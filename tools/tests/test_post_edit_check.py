@@ -102,6 +102,37 @@ class PostEditCheckTests(unittest.TestCase):
             self.assertEqual(res.returncode, 1)
             self.assertIn("broken_new.py", res.stdout)
 
+    def test_custom_gd_linter_from_efficiency_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            agent_dir = root / ".agent"
+            agent_dir.mkdir()
+            linter = root / "fake_gd_lint.py"
+            linter.write_text(
+                "import sys\n"
+                "target = sys.argv[1]\n"
+                "if 'bad.gd' in target:\n"
+                "    print(f'{target}:1: synthetic gdlint issue')\n"
+                "    sys.exit(1)\n",
+                encoding="utf-8",
+            )
+            (agent_dir / "efficiency.json").write_text(
+                json.dumps({"post_edit_linters": {".gd": [sys.executable, str(linter), "{file}"]}}),
+                encoding="utf-8",
+            )
+            good_gd = root / "good.gd"
+            good_gd.write_text("extends Node\n", encoding="utf-8")
+            c_ok, m_ok = post_edit_check.check_file(root, good_gd)
+            self.assertEqual(c_ok, 0, m_ok)
+            self.assertEqual(m_ok, "")
+
+            bad_gd = root / "bad.gd"
+            bad_gd.write_text("extends Node\n", encoding="utf-8")
+            c_bad, m_bad = post_edit_check.check_file(root, bad_gd)
+            self.assertEqual(c_bad, 1)
+            self.assertIn("POST_EDIT_LINT bad.gd issues=1:", m_bad)
+            self.assertIn("synthetic gdlint issue", m_bad)
+
 
 if __name__ == "__main__":
     unittest.main()

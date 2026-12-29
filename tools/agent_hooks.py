@@ -93,12 +93,92 @@ def record(root: Path, host: str, event: str, payload: dict, response: dict) -> 
         stream.write(json.dumps(row, sort_keys=True) + "\n")
 
 
+CAPABILITY_DOC_CANDIDATES = (
+    "capabilities/CAPABILITIES.md",
+    "deps/gamedev/capabilities/CAPABILITIES.md",
+)
+MAX_CAP_LINES = 35
+MAX_CAP_BYTES = 3500
+
+
 def _build_runtime_card(root: Path) -> str:
     try:
         import repo_card
         return repo_card.format_card(repo_card.build_card(root, AE_ROOT))
     except Exception as exc:
         return f"RUNTIME_CARD_ERROR: {exc}"
+
+
+def _parse_capabilities_table(text: str) -> tuple[list[tuple[str, str, str]], list[str]]:
+    active: list[tuple[str, str, str]] = []
+    future: list[str] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line.startswith("|") or not line.endswith("|"):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if len(cells) < 5 or cells[0].lower() == "domain" or set(cells[0]) <= {"-", ":", " "}:
+            continue
+        domain, status, gd_ep, web_ep, owns = cells[0], cells[1].lower(), cells[2], cells[3], cells[4]
+        if status == "future":
+            future.append(domain)
+            continue
+        surfs = [name for name, val in (("gd", gd_ep), ("web", web_ep)) if val and val != "-"]
+        tag = f" [{'/'.join(surfs)}]" if surfs else ""
+        snippet = owns if len(owns) <= 120 else owns[:117].rstrip(" ,;") + "..."
+        active.append((domain, tag, snippet))
+    return active, future
+
+
+def _bound_cap_lines(lines: list[str], rel: str) -> str:
+    out: list[str] = []
+    used = 0
+    truncated = False
+    suffix = f"... (truncated; read {rel})"
+    budget = MAX_CAP_BYTES - len(suffix.encode("utf-8")) - 1
+    for line in lines:
+        need = len(line.encode("utf-8")) + (1 if out else 0)
+        if len(out) >= MAX_CAP_LINES - 1 or used + need > budget:
+            truncated = True
+            break
+        out.append(line)
+        used += need
+    if truncated:
+        out.append(suffix)
+    return "\n".join(out)
+
+
+def _build_capabilities_summary(root: Path) -> str:
+    doc: Path | None = None
+    rel = ""
+    for cand in CAPABILITY_DOC_CANDIDATES:
+        path = root / cand
+        if path.is_file():
+            doc = path
+            rel = cand
+            break
+    if doc is None:
+        return ""
+    try:
+        text = doc.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return ""
+    reg_path = doc.parent / "REGISTRY.json"
+    reg_note = f" registry={Path(rel).parent.as_posix()}/REGISTRY.json" if reg_path.is_file() else ""
+    header = f"CAPABILITIES (source={rel}{reg_note}):"
+    active, future = _parse_capabilities_table(text)
+    if active or future:
+        lines = [header]
+        for domain, tag, snippet in active:
+            lines.append(f"- {domain}{tag}: {snippet}" if snippet else f"- {domain}{tag}")
+        if future:
+            lines.append(f"FUTURE ({len(future)}): {', '.join(future)}")
+        lines.append(f"Read {rel}{' or REGISTRY.json' if reg_note else ''} before adding shared runtime helpers.")
+        return _bound_cap_lines(lines, rel)
+    raw_lines = [ln.rstrip() for ln in text.splitlines() if ln.strip()]
+    if not raw_lines:
+        return ""
+    return _bound_cap_lines([header, *raw_lines], rel)
 
 
 def _collect_start_triggers(root: Path, report: dict) -> list[str]:
@@ -136,6 +216,8 @@ def start(root: Path, host: str = "codex") -> dict:
         context += " A corrective obligation is recorded: " + ", ".join(triggers) + "."
     if card_text := _build_runtime_card(root):
         context += "\n\n" + card_text
+    if caps_text := _build_capabilities_summary(root):
+        context += "\n\n" + caps_text
     if incidents := _recent_incidents(root):
         context += f"\nHOOK_INCIDENTS_PRESENT count={len(incidents)} path={root / '.agent-cache' / 'hook-incidents.jsonl'}"
     return _format_start_response(host, context)

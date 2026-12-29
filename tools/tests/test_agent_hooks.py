@@ -264,6 +264,71 @@ class AgentHooksTests(unittest.TestCase):
             self.assertEqual(cx_stop_retry.returncode, 0)
             self.assertTrue(json.loads(cx_stop_retry.stdout)["continue"])
 
+    def test_start_injects_capabilities_summary_for_owner_and_consumer_layouts(self):
+        sample_table = (
+            "# Capabilities\n\n"
+            "| domain | status | godot entrypoint | web package | owns |\n"
+            "| --- | --- | --- | --- | --- |\n"
+            "| audio | active | `capabilities/audio/godot/api.gd` | `capabilities/audio/web/index.js` | Deterministic synth and bus routing |\n"
+            "| platform-runtime | active | - | `capabilities/platform-runtime/web/index.js` | Persistence and input helpers |\n"
+            "| future-ik | future | - | - | Planned IK adapter |\n"
+        )
+
+        def fake_invoke(name, root, *args, **kwargs):
+            return self.result({"focus": "Keep going", "findings": []})
+
+        def extract_context(host, resp):
+            if host == "antigravity":
+                return resp["injectSteps"][0]["systemMessage"]["systemMessage"]
+            if host == "cursor":
+                return resp["additionalContext"]
+            return resp["hookSpecificOutput"]["additionalContext"]
+
+        # (a) Owner layout: capabilities/CAPABILITIES.md across all 4 hosts
+        with tempfile.TemporaryDirectory() as temp, patch.object(hooks, "invoke", side_effect=fake_invoke):
+            root = Path(temp)
+            cap_dir = root / "capabilities"
+            cap_dir.mkdir()
+            (cap_dir / "CAPABILITIES.md").write_text(sample_table, encoding="utf-8")
+            (cap_dir / "REGISTRY.json").write_text("{}", encoding="utf-8")
+            for host in ("antigravity", "cursor", "claude", "codex"):
+                ctx = extract_context(host, hooks.start(root, host=host))
+                self.assertIn("RUNTIME_CARD", ctx)
+                self.assertIn("CAPABILITIES (source=capabilities/CAPABILITIES.md registry=capabilities/REGISTRY.json):", ctx)
+                self.assertIn("- audio [gd/web]: Deterministic synth and bus routing", ctx)
+                self.assertIn("- platform-runtime [web]: Persistence and input helpers", ctx)
+                self.assertIn("FUTURE (1): future-ik", ctx)
+                self.assertLess(ctx.index("RUNTIME_CARD"), ctx.index("CAPABILITIES ("))
+
+        # (b) Consumer layout: deps/gamedev/capabilities/CAPABILITIES.md (and bounding check)
+        with tempfile.TemporaryDirectory() as temp, patch.object(hooks, "invoke", side_effect=fake_invoke):
+            root = Path(temp)
+            cap_dir = root / "deps" / "gamedev" / "capabilities"
+            cap_dir.mkdir(parents=True)
+            big_rows = [
+                f"| dom-{i:02d} | active | `g/{i}.gd` | `w/{i}.js` | {'x' * 200} |"
+                for i in range(45)
+            ]
+            (cap_dir / "CAPABILITIES.md").write_text(
+                "# Capabilities\n| domain | status | godot entrypoint | web package | owns |\n| --- | --- | --- | --- | --- |\n"
+                + "\n".join(big_rows) + "\n",
+                encoding="utf-8",
+            )
+            ctx = extract_context("codex", hooks.start(root, host="codex"))
+            self.assertIn("CAPABILITIES (source=deps/gamedev/capabilities/CAPABILITIES.md):", ctx)
+            cap_block = ctx.split("CAPABILITIES (", 1)[1]
+            self.assertLessEqual(len(cap_block.splitlines()), hooks.MAX_CAP_LINES)
+            self.assertLessEqual(len(("CAPABILITIES (" + cap_block).encode("utf-8")), hooks.MAX_CAP_BYTES)
+            self.assertIn("truncated; read deps/gamedev/capabilities/CAPABILITIES.md", cap_block)
+
+        # (c) Neither file exists -> omitted cleanly
+        with tempfile.TemporaryDirectory() as temp, patch.object(hooks, "invoke", side_effect=fake_invoke):
+            root = Path(temp)
+            for host in ("antigravity", "cursor", "claude", "codex"):
+                ctx = extract_context(host, hooks.start(root, host=host))
+                self.assertIn("RUNTIME_CARD", ctx)
+                self.assertNotIn("CAPABILITIES (", ctx)
+
 
 if __name__ == "__main__":
     unittest.main()
